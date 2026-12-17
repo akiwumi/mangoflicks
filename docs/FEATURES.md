@@ -1,6 +1,6 @@
 # MangoFlicks features
 
-Version 0.6.0. Everything below is built into the app, including the tools it needs: nothing else has to be installed.
+Version 0.7.0. Everything below is built into the app, including the tools it needs: nothing else has to be installed.
 
 ## Matching and metadata
 
