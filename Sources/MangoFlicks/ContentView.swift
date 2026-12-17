@@ -31,6 +31,7 @@ struct ContentView: View {
     @State private var ffmpegFound = FFmpegLocator.isAvailable
     @State private var isTargeted = false
     @State private var search = ""
+    @AppStorage(PosterSize.key) private var posterSize = PosterSize.standard
 
     static var importTypes: [UTType] {
         var types: [UTType] = [.movie, .video, .audiovisualContent, .mpeg4Movie, .quickTimeMovie, .avi]
@@ -92,6 +93,16 @@ struct ContentView: View {
             .navigationSubtitle(subtitle)
             .searchable(text: $search, placement: .toolbar, prompt: "Search")
             .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.grid.3x3").font(.system(size: 10)).foregroundStyle(Theme.inkMuted)
+                        Slider(value: $posterSize, in: PosterSize.range)
+                            .frame(width: 110)
+                            .controlSize(.small)
+                        Image(systemName: "square.grid.2x2").font(.system(size: 13)).foregroundStyle(Theme.inkMuted)
+                    }
+                    .help("Poster size (⌘+ and ⌘−)")
+                }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button { store.showImporter = true } label: { Label("Add Videos", systemImage: "plus") }
                         .help("Add videos (⌘O)")

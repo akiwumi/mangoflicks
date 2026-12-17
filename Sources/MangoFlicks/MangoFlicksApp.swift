@@ -45,6 +45,7 @@ struct MangoFlicksApp: App {
     @State private var store: QueueStore
     @AppStorage("flatSection") private var flatSection = FlatSection.toConvert.rawValue
     @AppStorage("showInspector") private var showInspector = true
+    @AppStorage(PosterSize.key) private var posterSize = PosterSize.standard
     @AppStorage(AppSettings.Key.showMenuBar) private var showMenuBar = true
 
     init() {
@@ -97,6 +98,15 @@ struct MangoFlicksApp: App {
                 Divider()
                 Button(showInspector ? "Hide Details" : "Show Details") { showInspector.toggle() }
                     .keyboardShortcut("i", modifiers: .command)
+                Divider()
+                Button("Bigger Posters") { posterSize = PosterSize.bigger(posterSize) }
+                    .keyboardShortcut("+", modifiers: .command)
+                    .disabled(posterSize >= PosterSize.range.upperBound)
+                Button("Smaller Posters") { posterSize = PosterSize.smaller(posterSize) }
+                    .keyboardShortcut("-", modifiers: .command)
+                    .disabled(posterSize <= PosterSize.range.lowerBound)
+                Button("Standard Poster Size") { posterSize = PosterSize.standard }
+                    .keyboardShortcut("0", modifiers: .command)
                 Divider()
             }
             CommandMenu("Queue") {

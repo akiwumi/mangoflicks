@@ -198,8 +198,18 @@ struct PosterTile: View {
 
 // MARK: - Grid
 
+/// Poster sizes for the grid, smallest to largest, in points of width.
+enum PosterSize {
+    static let key = "posterSize"
+    static let range: ClosedRange<Double> = 90...340
+    static let standard: Double = 150
+    static func bigger(_ v: Double) -> Double { min(range.upperBound, v * 1.2) }
+    static func smaller(_ v: Double) -> Double { max(range.lowerBound, v / 1.2) }
+}
+
 struct PosterGrid: View {
     @Environment(QueueStore.self) private var store
+    @AppStorage(PosterSize.key) private var size = PosterSize.standard
     let section: FlatSection
     let search: String
 
@@ -220,7 +230,7 @@ struct PosterGrid: View {
             EmptySection(section: section, searching: !search.isEmpty)
         } else {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 210), spacing: 18, alignment: .top)],
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: size, maximum: size * 1.25), spacing: size < 120 ? 12 : 18, alignment: .top)],
                           alignment: .leading, spacing: 22) {
                     ForEach(jobs) { job in
                         PosterTile(job: job)
