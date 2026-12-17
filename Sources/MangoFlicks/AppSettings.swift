@@ -117,6 +117,13 @@ enum AppSettings {
     }
 
     static func registerDefaults() {
+        // 0.5: the tactile design follows the Mac's light or dark mode. Earlier versions could leave the app
+        // pinned to Light or Dark, so move everyone back to Match System once; they can still pick one after.
+        let followsMac = "appearanceFollowsMac.0.5"
+        if !d.bool(forKey: followsMac) {
+            d.set(AppAppearance.system.rawValue, forKey: Key.appearance)
+            d.set(true, forKey: followsMac)
+        }
         UserDefaults.standard.register(defaults: [
             Key.outputFolder: defaultOutputFolder,
             Key.preset: ConversionPreset.smart.rawValue,
@@ -295,7 +302,7 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .system: return "Match System"
+        case .system: return "Match the Mac"
         case .light: return "Light"
         case .dark: return "Dark"
         }

@@ -1,52 +1,37 @@
 import SwiftUI
 
-// Liquid Glass on macOS 26 (Tahoe) and later, frosted material on earlier systems.
+// The tactile look (see Theme.swift). These names are kept from the earlier glass design so every
+// screen picks up the new surfaces.
 
 extension View {
-    /// A rounded glass panel, like the inspector sections and queue cards.
-    @ViewBuilder
+    /// A raised panel, like the inspector sections and queue cards.
     func glassPanel(cornerRadius: CGFloat = 18) -> some View {
-        if #available(macOS 26, *) {
-            self.glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        } else {
-            self
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(.white.opacity(0.14), lineWidth: 1)
-                )
-        }
+        raised(cornerRadius: cornerRadius)
     }
 
-    /// A glass capsule for small badges and pills.
+    /// A small badge or pill: recessed, or a soft tinted capsule.
     @ViewBuilder
     func glassCapsule(tint: Color? = nil) -> some View {
-        if #available(macOS 26, *) {
-            self.glassEffect(tint.map { Glass.regular.tint($0.opacity(0.35)) } ?? .regular, in: Capsule())
+        if let tint {
+            self.background {
+                ZStack {
+                    Capsule().fill(Theme.raisedTop)
+                    Capsule().fill(tint.opacity(0.2))
+                }
+                .shadow(color: Theme.shadowNear, radius: 1.5, y: 1)
+            }
         } else {
-            self.background(.ultraThinMaterial, in: Capsule())
+            self.recessed(Capsule())
         }
     }
 
-    /// Glass buttons on macOS 26; bordered buttons before that.
-    @ViewBuilder
+    /// Raised buttons, or mango for the main action.
     func glassButton(prominent: Bool = false) -> some View {
-        if #available(macOS 26, *) {
-            if prominent { self.buttonStyle(.glassProminent) } else { self.buttonStyle(.glass) }
-        } else {
-            if prominent { self.buttonStyle(.borderedProminent) } else { self.buttonStyle(.bordered) }
-        }
+        buttonStyle(TactileButtonStyle(kind: prominent ? .mango : .raised))
     }
 
-    /// Groups nearby glass shapes so they blend together on macOS 26.
-    @ViewBuilder
-    func glassGroup(spacing: CGFloat = 12) -> some View {
-        if #available(macOS 26, *) {
-            GlassEffectContainer(spacing: spacing) { self }
-        } else {
-            self
-        }
-    }
+    /// Kept for older call sites; the tactile surfaces need no grouping.
+    func glassGroup(spacing: CGFloat = 12) -> some View { self }
 }
 
 /// Small uppercase label used at the top of each glass section.
@@ -129,30 +114,12 @@ struct FieldRow<Content: View>: View {
     }
 }
 
-/// The rich, blurred backdrop behind the whole window: the selected video's artwork.
+/// The flat ground behind the whole window.
 struct AmbientBackground: View {
     let url: URL?
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        ZStack {
-            LinearGradient(colors: scheme == .dark
-                           ? [Color(red: 0.10, green: 0.08, blue: 0.14), Color(red: 0.16, green: 0.09, blue: 0.08)]
-                           : [Color(red: 0.98, green: 0.93, blue: 0.86), Color(red: 0.93, green: 0.90, blue: 0.98)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            if let url {
-                RemoteImage(url: url)
-                    .aspectRatio(contentMode: .fill)
-                    .blur(radius: 50, opaque: true)
-                    .saturation(1.2)
-                    .opacity(scheme == .dark ? 0.75 : 0.55)
-                    .transition(.opacity)
-                    .id(url)
-            }
-            (scheme == .dark ? Color.black.opacity(0.35) : Color.white.opacity(0.35))
-        }
-        .animation(.easeInOut(duration: 0.6), value: url)
-        .ignoresSafeArea()
+        Theme.ground.ignoresSafeArea()
     }
 }
 
@@ -162,7 +129,7 @@ extension View {
     func drawerPanel() -> some View {
         self
             .frame(maxHeight: .infinity, alignment: .top)
-            .glassPanel(cornerRadius: 22)
+            .raised(cornerRadius: 22)
             .padding(.vertical, 10)
             .padding(.horizontal, 8)
     }

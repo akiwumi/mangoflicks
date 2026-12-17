@@ -1,6 +1,6 @@
 # MangoFlicks features
 
-Version 0.4.2. Everything below is built into the app, including the tools it needs: nothing else has to be installed.
+Version 0.5.0. Everything below is built into the app, including the tools it needs: nothing else has to be installed.
 
 ## Matching and metadata
 
@@ -119,7 +119,11 @@ Version 0.4.2. Everything below is built into the app, including the tools it ne
 - **Preview drawer** with a frame preview and the source details.
 - **Metadata, Tracks and Output drawers** for the selected video.
 - Progress for every step: reading subtitles, converting, tagging, copying and importing.
-- **Light and dark** appearance, or follow the system.
+- **Tactile design.** Raised panels, recessed tracks and one mango accent, with a sidebar for Add Files, Up Next,
+  Converting and Finished.
+- **Light and dark** follow the Mac's appearance by default (including Auto), or pick one in Settings ▸ Appearance.
+- **Add while converting.** Drop or choose more films while the encoder runs: they join the end of the queue and
+  convert after the ones already waiting.
 - **Splash screen** at launch (can be turned off) and an About panel.
 - **Settings** for workflow, appearance, general, TV app, encoding, metadata, subtitles, rules and tools.
 

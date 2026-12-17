@@ -455,6 +455,8 @@ private struct AppearanceSettings: View {
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: appearance) { _, new in AppAppearance.apply(new) }
+                Text("Match the Mac switches between light and dark with System Settings ▸ Appearance, including Auto.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Toggle("Group TV episodes by show, in episode order", isOn: $groupShows)
                 Text("Podcasts and education series are grouped the same way. Films and home videos get their own sections.")
                     .font(.caption).foregroundStyle(.secondary)

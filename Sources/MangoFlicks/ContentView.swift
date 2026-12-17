@@ -35,6 +35,66 @@ struct ContentView: View {
     @AppStorage("inspectorDrawerWidth") private var inspectorWidth = 360.0
     @State private var ffmpegFound = FFmpegLocator.isAvailable
     @State private var isTargeted = false
+    @AppStorage("libraryPage") private var pageRaw = LibraryPage.upNext.rawValue
+    @State private var windowWidth: CGFloat = 0
+
+    static let mainMinWidth: CGFloat = 500
+
+    /// When the drawers and the page don't fit, widen the window as far as the screen allows,
+    /// then close the preview drawer, then the inspector.
+    private func fitDrawers() {
+        guard windowWidth > 0 else { return }
+        let needed = 220 + Self.mainMinWidth
+            + (showPreview ? previewWidth + 16 : 0)
+            + (showInspector ? inspectorWidth + 16 : 0)
+        let short = needed - windowWidth
+        guard short > 1 else { return }
+        if let window = NSApp.windows.first(where: { $0.isVisible && $0.identifier?.rawValue.hasPrefix("main") == true }),
+           let area = window.screen?.visibleFrame, window.frame.width < area.width - 1 {
+            var frame = window.frame
+            frame.size.width = min(frame.width + short, area.width)
+            frame.origin.x = max(area.minX, min(frame.origin.x, area.maxX - frame.size.width))
+            window.setFrame(frame, display: true, animate: true)
+            return   // the new width calls this again if it still doesn't fit
+        }
+        if showPreview { showPreview = false } else if showInspector { showInspector = false }
+    }
+
+    private var page: LibraryPage {
+        get { LibraryPage(rawValue: pageRaw) ?? .upNext }
+        nonmutating set { pageRaw = newValue.rawValue }
+    }
+    private var pageBinding: Binding<LibraryPage> {
+        Binding(get: { page }, set: { page = $0 })
+    }
+
+    @ViewBuilder private var headerActions: some View {
+        switch page {
+        case .add:
+            EmptyView()
+        case .upNext:
+            Button { store.showImporter = true } label: { Label("Add", systemImage: "plus") }
+                .glassButton()
+            Button("QUEUE ALL") { store.queueAll() }
+                .glassButton(prominent: true)
+                .disabled(!store.hasReadyJobs)
+        case .converting:
+            if store.isRunning {
+                Button {
+                    store.togglePause()
+                } label: {
+                    Label(store.isPaused ? "Resume" : "Pause", systemImage: store.isPaused ? "play.fill" : "pause.fill")
+                }
+                .buttonStyle(TactileButtonStyle(kind: .ink))
+                Button { store.stop() } label: { Label("Stop", systemImage: "stop.fill") }
+                    .glassButton()
+            }
+        case .finished:
+            Button("Clear Finished") { store.clearFinished() }
+                .glassButton()
+                .disabled(store.finishedJobs.isEmpty)
+        }
+    }
 
     static var importTypes: [UTType] {
         var types: [UTType] = [.movie, .video, .audiovisualContent, .mpeg4Movie, .quickTimeMovie, .avi]
@@ -62,6 +122,7 @@ struct ContentView: View {
     var body: some View {
         @Bindable var store = store
         HStack(spacing: 0) {
+            LibrarySidebar(page: pageBinding)
             if showPreview {
                 PreviewDrawer()
                     .frame(width: previewWidth)
@@ -69,26 +130,47 @@ struct ContentView: View {
                     .overlay(alignment: .trailing) { DrawerResizeHandle(width: $previewWidth, edge: .leading) }
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
-            VStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 18) {
+                PageHeader(title: page.label) { headerActions }
                 Group {
-                    if store.jobs.isEmpty {
-                        EmptyQueueView(isTargeted: isTargeted)
-                    } else if layout == "grid" {
-                        QueueGrid()
-                    } else {
-                        QueueList()
+                    switch page {
+                    case .add:
+                        AddFilesView(isTargeted: isTargeted)
+                    case .upNext:
+                        if store.upNextJobs.isEmpty {
+                            AddFilesView(isTargeted: isTargeted)
+                        } else if layout == "grid" {
+                            QueueGrid(include: \.isUpNext)
+                        } else {
+                            QueueList(include: \.isUpNext)
+                        }
+                    case .converting:
+                        ConvertingView(isTargeted: isTargeted)
+                    case .finished:
+                        if store.finishedJobs.isEmpty {
+                            EmptyPageNote(symbol: "checkmark.circle", title: "Nothing has finished yet",
+                                          detail: "Converted videos show up here, ready to open in the TV app.")
+                        } else if layout == "grid" {
+                            QueueGrid(include: \.isFinished)
+                        } else {
+                            QueueList(include: \.isFinished)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .dropDestination(for: URL.self) { urls, _ in
                     store.add(urls: urls)
+                    if page == .add { page = .upNext }
                     return true
                 } isTargeted: { isTargeted = $0 }
 
                 if !ffmpegFound { MissingToolsBanner(found: $ffmpegFound) }
                 BottomBar(ffmpegFound: ffmpegFound)
             }
-            .padding(14)
+            .padding(.horizontal, 26)
+            .padding(.top, 18)
+            .padding(.bottom, 16)
+            .frame(minWidth: Self.mainMinWidth, maxWidth: .infinity)
             if showInspector {
                 InspectorDrawer(tab: InspectorTab(rawValue: tabRaw) ?? .metadata, close: { showInspector = false })
                     .frame(width: inspectorWidth)
@@ -97,6 +179,18 @@ struct ContentView: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
+        .tint(Theme.mango)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { windowWidth = geo.size.width; fitDrawers() }
+                    .onChange(of: geo.size.width) { _, w in windowWidth = w; fitDrawers() }
+            }
+        }
+        .onChange(of: showPreview) { _, _ in fitDrawers() }
+        .onChange(of: showInspector) { _, _ in fitDrawers() }
         .background(AmbientBackground(url: ambientURL))
         .animation(.snappy(duration: 0.3), value: showInspector)
         .animation(.snappy(duration: 0.3), value: showPreview)
@@ -197,7 +291,7 @@ struct EmptyQueueView: View {
         VStack(spacing: 16) {
             Image(systemName: "film.stack")
                 .font(.system(size: 54, weight: .ultraLight))
-                .foregroundStyle(isTargeted ? Color.accentColor : .secondary)
+                .foregroundStyle(isTargeted ? Theme.mango : .secondary)
             Text("Drop films and TV episodes here")
                 .font(.title2.weight(.medium))
             Text("MKV, AVI, MP4, MOV, WMV, TS and more. Folders work too.")
@@ -214,20 +308,21 @@ struct EmptyQueueView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [8]))
-                .foregroundStyle(isTargeted ? Color.accentColor : .clear)
+                .foregroundStyle(isTargeted ? Theme.mango : .clear)
         )
     }
 }
 
 struct QueueGrid: View {
     @Environment(QueueStore.self) private var store
+    var include: (ConversionJob) -> Bool = { _ in true }
     @State private var collapsed: Set<String> = []
     private let columns = [GridItem(.adaptive(minimum: 240, maximum: 330), spacing: 22)]
 
     var body: some View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 22, pinnedViews: [.sectionHeaders]) {
-                ForEach(store.groups) { group in
+                ForEach(store.groups(where: include)) { group in
                     Section {
                         if !collapsed.contains(group.id) {
                             ForEach(group.jobs) { job in
@@ -246,10 +341,10 @@ struct QueueGrid: View {
                     }
                 }
             }
-            .padding(18)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 4)
         }
         .scrollContentBackground(.hidden)
-        .glassPanel(cornerRadius: 24)
         .onDeleteCommand {
             if let s = store.selection { store.remove([s]) }
         }
@@ -341,9 +436,9 @@ struct QueueCard: View {
         .background {
             if selected {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.accentColor.opacity(0.18))
+                    .fill(Theme.mango.opacity(0.18))
                     .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.accentColor.opacity(0.8), lineWidth: 2))
+                        .strokeBorder(Theme.mango.opacity(0.8), lineWidth: 2))
             }
         }
         .contentShape(Rectangle())
@@ -519,7 +614,7 @@ struct PhaseProgress: View {
                         Text(p.label)
                     }
                     .font(.caption2.weight(p == phase ? .bold : .regular))
-                    .foregroundStyle(p == phase ? Color.accentColor : (p.rawValue < phase.rawValue ? Color.green : Color.secondary))
+                    .foregroundStyle(p == phase ? Theme.mango : (p.rawValue < phase.rawValue ? Color.green : Color.secondary))
                     .lineLimit(1)
                 }
             }
@@ -554,11 +649,12 @@ struct PhaseProgress: View {
 
 struct QueueList: View {
     @Environment(QueueStore.self) private var store
+    var include: (ConversionJob) -> Bool = { _ in true }
 
     var body: some View {
         @Bindable var store = store
         List(selection: Binding(get: { store.selectedIDs }, set: { store.select($0) })) {
-            ForEach(store.groups) { group in
+            ForEach(store.groups(where: include)) { group in
                 Section {
                     ForEach(group.jobs) { job in
                         QueueListRow(job: job)
@@ -659,6 +755,7 @@ struct BottomBar: View {
 
             Button("Queue All") { store.queueAll() }
                 .glassButton()
+                .fixedSize()
                 .disabled(!store.hasReadyJobs)
             if let job = store.selectedJob, job.status == .ready || job.status == .probing {
                 Button(job.queued ? "Remove from Queue" : "Add to Queue") {
@@ -670,6 +767,8 @@ struct BottomBar: View {
             if store.isRunning {
                 Text(store.isPaused ? "Paused" : (store.stopsAfterCurrent ? "Stopping after this video" : "Processing"))
                     .font(.callout).foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .layoutPriority(-1)
                 Button {
                     store.togglePause()
                 } label: {
@@ -686,6 +785,7 @@ struct BottomBar: View {
                 .glassButton()
             } else {
                 Text("\(store.queuedJobs.count) queued").font(.callout).foregroundStyle(.secondary)
+                    .lineLimit(1).fixedSize()
                 Button {
                     store.start()
                 } label: {
@@ -808,7 +908,7 @@ struct DrawerResizeHandle: View {
 
     var body: some View {
         Rectangle()
-            .fill(Color.accentColor.opacity(hovering || start != nil ? 0.5 : 0))
+            .fill(Theme.mango.opacity(hovering || start != nil ? 0.5 : 0))
             .frame(width: 3)
             .padding(.vertical, 40)
             .frame(width: 10)

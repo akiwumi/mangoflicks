@@ -153,7 +153,10 @@ final class QueueStore {
             let job = ConversionJob(sourceURL: url)
             job.metadata = FilenameParser.parse(url)
             job.mode = AppSettings.defaultMode
-            job.queued = AppSettings.autoStart
+            // While the encoder is running, new videos join the end of the queue and are converted
+            // after the ones already waiting.
+            job.queued = AppSettings.autoStart || isRunning
+            job.addedWhileRunning = isRunning
             jobs.append(job)
             Task { await prepare(job) }
         }
@@ -487,7 +490,16 @@ final class QueueStore {
                 while isPaused && !stopRequested {
                     try? await Task.sleep(for: .milliseconds(300))
                 }
-                guard !stopRequested, let job = nextJob() else { break }
+                guard !stopRequested else { break }
+                guard let job = nextJob() else {
+                    // Videos added during the run may still be being read or matched: wait for them
+                    // instead of finishing the run early.
+                    if hasPendingAdditions {
+                        try? await Task.sleep(for: .milliseconds(500))
+                        continue
+                    }
+                    break
+                }
                 await convert(job)
                 switch job.status {
                 case .done: done += 1
@@ -508,7 +520,15 @@ final class QueueStore {
 
     private func nextJob() -> ConversionJob? {
         let hold = AppSettings.holdUncertain
-        return orderedJobs.first { $0.queued && $0.status == .ready && !(hold && $0.needsReview) && !$0.isLookingUp }
+        return orderedJobs.first {
+            // A video you added to a running queue counts as asked for, so an uncertain match doesn't hold it.
+            $0.queued && $0.status == .ready && !(hold && $0.needsReview && !$0.addedWhileRunning) && !$0.isLookingUp
+        }
+    }
+
+    /// Queued videos that are still being read or matched, so the run should wait for them.
+    var hasPendingAdditions: Bool {
+        jobs.contains { $0.queued && ($0.status == .probing || ($0.status == .ready && $0.isLookingUp)) }
     }
 
     /// Finishes the video being encoded, then stops the queue.

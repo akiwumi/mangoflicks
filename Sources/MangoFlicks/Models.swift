@@ -231,6 +231,8 @@ final class ConversionJob: Identifiable {
     /// Where the finished file is being copied to, e.g. the share's name.
     var copyTarget: String = ""
     var isLookingUp = false
+    /// Added while the encoder was running, so it joined the queue straight away.
+    var addedWhileRunning = false
     var lookupMessage: String?
     /// Other TMDb results for the guessed title, for the match picker.
     var candidates: [TMDbCandidate] = []
