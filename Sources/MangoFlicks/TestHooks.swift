@@ -98,7 +98,7 @@ enum TestHooks {
                     .encodedBy: "Eugene", .xid: "mango:isrc:TEST", .finderTags: "Films, Watched",
                     .tagline: "A test of everything.", .seasonDescription: "Season two of the test.",
                     .starRating: "4", .advisory: "clean", .definition: "3",
-                    .useDVDOrder: "1", .dvdSeason: "5", .dvdEpisode: "7", .episodeID: "205",
+                    .useDVDOrder: "1", .dvdSeason: "5", .dvdEpisode: "7", .episodeID: "205", .customKind: "Documentary",
                 ]
                 for (k, v) in values { m[extra: k] = v }
             }

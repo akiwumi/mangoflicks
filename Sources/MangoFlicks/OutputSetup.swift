@@ -195,6 +195,7 @@ enum NamePattern {
         Token(name: "Year", help: "The release year"),
         Token(name: "Genre", help: "The first genre"),
         Token(name: "Studio", help: "The production company"),
+        Token(name: "Kind", help: "Film, or your own kind such as Documentary"),
     ]
 
     static let tvTokens: [Token] = [
@@ -207,6 +208,7 @@ enum NamePattern {
         Token(name: "Episode Title", help: "The episode's title"),
         Token(name: "Year", help: "The year it aired"),
         Token(name: "Network", help: "The TV network"),
+        Token(name: "Kind", help: "TV Show, or your own kind"),
     ]
 
     static var moviePattern: String { pattern(movieKey, movieDefault) }
@@ -232,6 +234,7 @@ enum NamePattern {
             "Episode00": two(m.episode),
             "Episode Title": m.title,
             "Network": m.network,
+            "Kind": m[extra: .customKind].isEmpty ? (m.kind == .movie ? "Film" : m.kind.rawValue) : m[extra: .customKind],
         ]
     }
 

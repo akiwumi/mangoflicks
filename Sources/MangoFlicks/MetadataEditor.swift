@@ -161,7 +161,7 @@ struct MetadataInspector: View {
         GlassSection("Details") {
             FieldRow("Kind") {
                 if flat {
-                    KindPills(kind: $job.metadata.kind)
+                    KindPills(metadata: $job.metadata)
                 } else {
                     Picker("Kind", selection: $job.metadata.kind) {
                         ForEach(MediaKind.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) }
@@ -383,16 +383,121 @@ struct AllTagsSheet: View {
 
 /// Film, TV Show, Home Video… as pills: the chosen one is an ink dome.
 struct KindPills: View {
-    @Binding var kind: MediaKind
+    @Binding var metadata: VideoMetadata
+    @State private var editing = false
+
+    private var custom: String { metadata[extra: .customKind] }
 
     var body: some View {
-        FlowRow(spacing: 6) {
-            ForEach(MediaKind.allCases) { k in
-                Button(k == .movie ? "Film" : k.rawValue) { kind = k }
-                    .buttonStyle(TactileButtonStyle(kind: k == kind ? .ink : .raised))
+        VStack(alignment: .leading, spacing: 6) {
+            FlowRow(spacing: 6) {
+                ForEach(MediaKind.allCases) { k in
+                    Button(k == .movie ? "Film" : k.rawValue) {
+                        metadata.kind = k
+                        metadata[extra: .customKind] = ""
+                    }
+                    .buttonStyle(TactileButtonStyle(kind: k == metadata.kind && custom.isEmpty ? .ink : .raised))
                     .controlSize(.small)
+                }
+                if !custom.isEmpty {
+                    Button(custom) { editing = true }
+                        .buttonStyle(TactileButtonStyle(kind: .ink))
+                        .controlSize(.small)
+                        .help("Your own kind, filed in the TV app as \(metadata.kind == .movie ? "Film" : metadata.kind.rawValue)")
+                }
+                Button { editing = true } label: { Label("Custom…", systemImage: "plus") }
+                    .buttonStyle(TactileButtonStyle(kind: .raised))
+                    .controlSize(.small)
+                    .help("Give this video a kind of your own, such as Documentary or Concert")
+                    .popover(isPresented: $editing, arrowEdge: .bottom) {
+                        CustomKindEditor(metadata: $metadata)
+                    }
+            }
+            if !custom.isEmpty {
+                Text("Filed in the TV app as \(metadata.kind == .movie ? "a film" : metadata.kind.rawValue.lowercased()).")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+/// Type a kind label of your own and choose which built-in kind it's filed under.
+struct CustomKindEditor: View {
+    @Binding var metadata: VideoMetadata
+    @Environment(\.dismiss) private var dismiss
+    @State private var label = ""
+    @State private var base = MediaKind.movie
+    @AppStorage(CustomKinds.key) private var savedRaw = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Custom kind").font(.headline)
+            TextField("e.g. Documentary, Concert, Short Film", text: $label)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(apply)
+            Picker("Filed in the TV app as", selection: $base) {
+                ForEach(MediaKind.allCases) { Text($0 == .movie ? "Film" : $0.rawValue).tag($0) }
+            }
+            let saved = CustomKinds.list(savedRaw)
+            if !saved.isEmpty {
+                Text("Used before").font(.caption).foregroundStyle(.secondary)
+                FlowRow(spacing: 5) {
+                    ForEach(saved, id: \.label) { k in
+                        Button(k.label) { label = k.label; base = k.base }
+                            .buttonStyle(.bordered).controlSize(.small)
+                    }
+                }
+            }
+            Text("The TV app only knows its own kinds, so the video is filed under the one you pick. Your label is shown in MangoFlicks, written into the file, and can be used in file names as {Kind}.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                if !metadata[extra: .customKind].isEmpty {
+                    Button("Remove Custom Kind") { metadata[extra: .customKind] = ""; dismiss() }
+                }
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Use") { apply() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(label.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(16)
+        .frame(width: 340)
+        .onAppear {
+            label = metadata[extra: .customKind]
+            base = metadata.kind
+        }
+    }
+
+    private func apply() {
+        let text = label.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return }
+        metadata.kind = base
+        metadata[extra: .customKind] = text
+        CustomKinds.remember(text, base: base)
+        dismiss()
+    }
+}
+
+/// Custom kinds used before, offered again in the editor.
+enum CustomKinds {
+    static let key = "customKinds"
+    struct Entry { let label: String; let base: MediaKind }
+
+    static func list(_ raw: String) -> [Entry] {
+        raw.split(separator: "\n").compactMap { line in
+            let parts = line.split(separator: "\t").map(String.init)
+            guard parts.count == 2, let base = MediaKind(rawValue: parts[1]) else { return nil }
+            return Entry(label: parts[0], base: base)
+        }
+    }
+
+    static func remember(_ label: String, base: MediaKind) {
+        var lines = (UserDefaults.standard.string(forKey: key) ?? "").split(separator: "\n").map(String.init)
+        lines.removeAll { $0.hasPrefix(label + "\t") }
+        lines.insert(label + "\t" + base.rawValue, at: 0)
+        UserDefaults.standard.set(lines.prefix(12).joined(separator: "\n"), forKey: key)
     }
 }
 

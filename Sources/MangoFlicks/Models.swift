@@ -438,4 +438,6 @@ enum ExtraTag: String, CaseIterable {
     case useDVDOrder, dvdSeason, dvdEpisode
     // Details
     case tagline, seasonDescription, starRating, advisory, definition
+    /// A kind label of the user's own, such as Documentary or Concert, on top of the built-in kind.
+    case customKind
 }

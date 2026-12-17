@@ -259,7 +259,7 @@ enum RulesEngine {
         switch field {
         case .fileName: return job.sourceURL.lastPathComponent
         case .folderPath: return job.sourceURL.deletingLastPathComponent().path
-        case .kind: return m.kind.rawValue
+        case .kind: return m[extra: .customKind].isEmpty ? m.kind.rawValue : m[extra: .customKind]
         case .title: return m.title
         case .showName: return m.showName
         case .year: return m.year

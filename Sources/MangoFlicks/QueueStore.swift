@@ -1026,6 +1026,7 @@ enum MetadataPostProcessor {
         if ["clean", "explicit"].contains(x(.advisory)) { args += ["--advisory", x(.advisory)] }
         if let stars = Int(x(.starRating)), (1...5).contains(stars) { args += ["--Rating", String(stars * 20)] }
         if !x(.tagline).isEmpty { args += ["--rDNSatom", x(.tagline), "name=TAGLINE", "domain=com.apple.iTunes"] }
+        if !x(.customKind).isEmpty { args += ["--rDNSatom", x(.customKind), "name=KIND", "domain=app.mangoflicks"] }
 
         var plist: [String: Any] = [:]
         if !m.cast.isEmpty { plist["cast"] = people(m.cast) }
