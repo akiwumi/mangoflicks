@@ -132,6 +132,7 @@ struct MatchPicker: View {
         }
         // Searches as you type, a moment after the last key press.
         .task(id: SearchKey(query: query, year: year, kind: kind, source: source)) {
+            if !query.trimmingCharacters(in: .whitespaces).isEmpty { isSearching = true }
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
             await search()
@@ -162,7 +163,7 @@ struct MatchPicker: View {
 
     private func search() async {
         let text = query.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { results = []; return }
+        guard !text.isEmpty else { results = []; isSearching = false; return }
         searchCount += 1
         let mine = searchCount
         isSearching = true

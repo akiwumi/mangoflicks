@@ -490,7 +490,7 @@ struct TracksInspector: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Toggle(isOn: $track.include) {
                         Text("\(Languages.name(track.language)) · \(track.codec.uppercased()) · \(channelName(track.channels))")
-                            .font(.callout.weight(.medium))
+                            .font(.callout)
                     }
                     if track.include {
                         HStack {
@@ -616,7 +616,7 @@ struct SubtitleRow: View {
                 Toggle(isOn: $track.include) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(track.title.isEmpty ? Languages.name(track.language) : track.title)
-                            .font(.callout.weight(.medium))
+                            .font(.callout)
                         Text(track.sourceLabel).font(.caption2).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
                     }
@@ -892,7 +892,7 @@ struct PreviewPlayer: View {
             }
 
             GlassSection(isOutput ? "Converted File" : "Source") {
-                Text(url.lastPathComponent).font(.callout.weight(.medium)).lineLimit(2)
+                Text(url.lastPathComponent).font(.callout).lineLimit(2)
                 if let probe = job.probe { Text(probe.sourceSummary).font(.caption).foregroundStyle(.secondary) }
                 Button(isOutput ? "Show in Finder" : "Show Original in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([url])

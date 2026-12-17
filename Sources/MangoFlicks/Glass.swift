@@ -81,7 +81,7 @@ struct GlassSection<Content: View>: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text(title.uppercased())
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 11, weight: .medium))
                         .tracking(0.8)
                         .foregroundStyle(Theme.inkMuted)
                     Spacer()
@@ -126,7 +126,7 @@ struct FieldRow<Content: View>: View {
         if flat {
             VStack(alignment: .leading, spacing: 6) {
                 Text(label)
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 12))
                     .foregroundStyle(Theme.inkMuted)
                 content
                     .frame(maxWidth: .infinity, alignment: .leading)

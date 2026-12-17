@@ -132,6 +132,9 @@ struct MangoFlicksApp: App {
                 }
                 .disabled(store.selectedJob == nil)
                 Button("Queue All Ready Videos") { store.queueAll() }
+                Button("Remove Selected from List") { store.removeSelected() }
+                    .keyboardShortcut(.delete, modifiers: .command)
+                    .disabled(store.selectedIDs.isEmpty)
                 Divider()
                 Button("Select All Videos") { store.selectAll() }
                     .keyboardShortcut("a", modifiers: [.command, .option])

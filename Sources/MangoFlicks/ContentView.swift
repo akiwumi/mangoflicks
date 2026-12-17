@@ -756,7 +756,7 @@ struct JobContextMenu: View {
             if job.queued {
                 Button("Remove from Queue") { store.dequeue([job]) }
             } else {
-                Button("Add to Queue") { store.enqueue([job]) }
+                Button("Convert") { store.enqueue([job]); job.needsReview = false; store.start(manual: false) }
             }
             Divider()
         }
@@ -781,7 +781,7 @@ struct JobContextMenu: View {
         }
         switch job.status {
         case .failed, .cancelled, .done:
-            Button("Convert Again") { store.retry(job); store.enqueue([job]) }
+            Button("Convert Again") { store.retry(job); store.enqueue([job]); store.start(manual: false) }
         case .converting, .readingSubtitles, .copying:
             Button("Cancel") { store.cancel(job) }
         default:
@@ -789,8 +789,10 @@ struct JobContextMenu: View {
         }
         Divider()
         Button("Show Original in Finder") { NSWorkspace.shared.activateFileViewerSelecting([job.sourceURL]) }
-        Button("Remove from List") { store.remove([job.id]) }
-            .disabled(job.status.isActive)
+        Button("Remove from List") {
+            if store.selectedIDs.contains(job.id) { store.removeSelected() } else { store.remove([job.id]) }
+        }
+        .disabled(job.status.isActive)
     }
 }
 

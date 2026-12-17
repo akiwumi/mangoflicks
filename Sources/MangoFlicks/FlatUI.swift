@@ -180,7 +180,7 @@ struct PosterTile: View {
                 .artworkDrop(job, cornerRadius: 10)
             VStack(alignment: .leading, spacing: 1) {
                 Text(job.tileTitle)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 13, weight: .medium))
                     .lineLimit(1)
                 Text(status.text)
                     .font(.system(size: 12))
@@ -236,10 +236,12 @@ struct PosterGrid: View {
                         PosterTile(job: job)
                     }
                 }
-                .padding(20)
+                .padding(.horizontal, 28)
+                .padding(.vertical, 24)
             }
             .background(Theme.ground)
             .onTapGesture { store.select([]) }
+            .onDeleteCommand { store.removeSelected() }
         }
     }
 }
@@ -360,15 +362,19 @@ struct FlatInspector: View {
                         .labelsHidden()
                         content
                     }
-                    .padding(18)
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 18)
+                    // The column sits under the window toolbar; its own inset came out twice as tall.
+                    .padding(.top, 70)
                     .id(store.selection)
                 }
+                .ignoresSafeArea(.container, edges: .top)
                 .environment(\.flatSections, true)
                 .textFieldStyle(.roundedBorder)
 
                 if let job = store.selectedJob, !store.isMultiSelection {
                     Divider()
-                    convertBar(job).padding(14)
+                    convertBar(job).padding(.horizontal, 22).padding(.vertical, 16)
                 }
             } else {
                 VStack(spacing: 8) {
@@ -454,13 +460,15 @@ struct PosterEditor: View {
                 .help("Drop a JPG or PNG here to use it as the poster")
 
             VStack(alignment: .leading, spacing: 8) {
-                Text("Poster").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.inkMuted)
-                Button { choose() } label: { Text("Choose Image…").frame(maxWidth: .infinity) }
-                Button { store.artworkBrowserJob = job } label: { Text("Find Posters…").frame(maxWidth: .infinity) }
-                    .help("Alternate posters, portrait and landscape, from TMDb and TheTVDB, or a web image search")
+                HStack(spacing: 8) {
+                    Button { choose() } label: { Text("Choose Image…").frame(maxWidth: .infinity) }
+                    Button { store.artworkBrowserJob = job } label: { Text("Find Posters…").frame(maxWidth: .infinity) }
+                        .help("Alternate posters, portrait and landscape, from TMDb and TheTVDB, or a web image search")
+                }
+                .controlSize(.regular)
                 if job.metadata.ownArtworkURL != nil {
                     Label("Your poster is applied", systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 12))
                         .foregroundStyle(Theme.success)
                     if job.metadata.artworkURL != nil {
                         Button("Use the Original") { job.metadata.ownArtworkURL = nil }
@@ -474,7 +482,6 @@ struct PosterEditor: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .controlSize(.small)
         }
     }
 

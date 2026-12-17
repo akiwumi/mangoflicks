@@ -172,6 +172,13 @@ final class QueueStore {
         scheduleSave()
     }
 
+    /// Removes the selected videos from the list, except any that are converting.
+    func removeSelected() {
+        let ids = selectedIDs.isEmpty ? Set([selection].compactMap { $0 }) : selectedIDs
+        remove(ids)
+        selectedIDs = selection.map { [$0] } ?? []
+    }
+
     func clearFinished() {
         remove(Set(jobs.filter {
             if case .done = $0.status { return true }

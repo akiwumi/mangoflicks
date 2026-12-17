@@ -125,13 +125,6 @@ struct ArtworkBrowser: View {
             }
             .glassButton(prominent: true)
             .disabled(selected == nil)
-            if let selected, selected.kind.isLandscape {
-                Button("Use as Queue Background") {
-                    job.metadata.backdropURL = selected.url(size: "w780")
-                }
-                .glassButton()
-                .frame(maxWidth: .infinity)
-            }
             Divider()
             Button {
                 searchWeb()
