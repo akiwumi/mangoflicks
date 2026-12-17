@@ -10,7 +10,10 @@ struct ArtworkDropModifier: ViewModifier {
     @Environment(QueueStore.self) private var store
     let job: ConversionJob
     var cornerRadius: CGFloat = 12
+    /// Queue cards also take other cards dropped on them, to reorder the queue.
+    var reorder = false
     @State private var targeted = false
+    @State private var reorderTargeted = false
 
     func body(content: Content) -> some View {
         content
@@ -27,9 +30,31 @@ struct ArtworkDropModifier: ViewModifier {
                         .allowsHitTesting(false)
                 }
             }
-            .onDrop(of: [.fileURL, .url, .image], isTargeted: $targeted) { providers in
-                handle(providers)
+            .overlay(alignment: .leading) {
+                if reorderTargeted {
+                    // The dragged card goes in front of this one.
+                    Capsule().fill(Color.accentColor)
+                        .frame(width: 5)
+                        .padding(.vertical, 4)
+                        .offset(x: -14)
+                        .allowsHitTesting(false)
+                }
             }
+            .onDrop(of: reorder ? [.fileURL, .url, .image, .plainText] : [.fileURL, .url, .image],
+                    delegate: CardDropDelegate(fileTargeted: $targeted, reorderTargeted: $reorderTargeted, reorder: reorder,
+                                               files: handle, card: handleCard))
+    }
+
+    private func handleCard(_ providers: [NSItemProvider]) -> Bool {
+        guard let provider = providers.first else { return false }
+        let job = job
+        let store = store
+        _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+            guard let text = object as? String, text.hasPrefix(QueueDrag.prefix),
+                  let id = UUID(uuidString: String(text.dropFirst(QueueDrag.prefix.count))) else { return }
+            Task { @MainActor in store.drop(id, onto: job) }
+        }
+        return true
     }
 
     private func handle(_ providers: [NSItemProvider]) -> Bool {
@@ -81,8 +106,41 @@ struct ArtworkDropModifier: ViewModifier {
 }
 
 extension View {
-    func artworkDrop(_ job: ConversionJob, cornerRadius: CGFloat = 12) -> some View {
-        modifier(ArtworkDropModifier(job: job, cornerRadius: cornerRadius))
+    func artworkDrop(_ job: ConversionJob, cornerRadius: CGFloat = 12, reorder: Bool = false) -> some View {
+        modifier(ArtworkDropModifier(job: job, cornerRadius: cornerRadius, reorder: reorder))
+    }
+}
+
+/// What a dragged queue card carries: its id behind a prefix, so stray text drops are ignored.
+enum QueueDrag {
+    static let prefix = "mangoflicks-job:"
+}
+
+/// Tells file drops (poster, subtitles, video) apart from a queue card being dragged onto another card.
+struct CardDropDelegate: DropDelegate {
+    @Binding var fileTargeted: Bool
+    @Binding var reorderTargeted: Bool
+    let reorder: Bool
+    let files: ([NSItemProvider]) -> Bool
+    let card: ([NSItemProvider]) -> Bool
+
+    private static let fileTypes: [UTType] = [.fileURL, .url, .image]
+    private func isFile(_ info: DropInfo) -> Bool { info.hasItemsConforming(to: Self.fileTypes) }
+
+    func validateDrop(info: DropInfo) -> Bool {
+        isFile(info) || (reorder && info.hasItemsConforming(to: [.plainText]))
+    }
+    func dropEntered(info: DropInfo) {
+        if isFile(info) { fileTargeted = true } else if reorder { reorderTargeted = true }
+    }
+    func dropExited(info: DropInfo) { fileTargeted = false; reorderTargeted = false }
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: isFile(info) ? .copy : .move)
+    }
+    func performDrop(info: DropInfo) -> Bool {
+        fileTargeted = false; reorderTargeted = false
+        if isFile(info) { return files(info.itemProviders(for: Self.fileTypes)) }
+        return reorder && card(info.itemProviders(for: [.plainText]))
     }
 }
 

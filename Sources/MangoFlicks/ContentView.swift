@@ -231,9 +231,10 @@ struct QueueGrid: View {
                     Section {
                         if !collapsed.contains(group.id) {
                             ForEach(group.jobs) { job in
-                                QueueCard(job: job, selected: store.selection == job.id)
-                                    .onTapGesture { store.selection = job.id }
+                                QueueCard(job: job, selected: store.selectedIDs.contains(job.id))
+                                    .onTapGesture { store.click(job, modifiers: NSEvent.modifierFlags) }
                                     .contextMenu { JobContextMenu(job: job) }
+                                    .draggable(QueueDrag.prefix + job.id.uuidString)
                             }
                         }
                     } header: {
@@ -296,6 +297,22 @@ struct GroupHeader: View {
         .glassCapsule()
         .contentShape(Rectangle())
         .onTapGesture(perform: toggle)
+        .contextMenu { GroupMoveMenu(group: group) }
+    }
+}
+
+/// Moves a whole show (or Films / Home Videos) up or down the queue.
+struct GroupMoveMenu: View {
+    @Environment(QueueStore.self) private var store
+    let group: QueueGroup
+
+    var body: some View {
+        let index = store.groups.firstIndex { $0.id == group.id } ?? 0
+        let last = store.groups.count - 1
+        Button("Move Group to Top") { store.moveGroup(group.id, .top) }.disabled(index == 0)
+        Button("Move Group Up") { store.moveGroup(group.id, .up) }.disabled(index == 0)
+        Button("Move Group Down") { store.moveGroup(group.id, .down) }.disabled(index >= last)
+        Button("Move Group to Bottom") { store.moveGroup(group.id, .bottom) }.disabled(index >= last)
     }
 }
 
@@ -310,7 +327,7 @@ struct QueueCard: View {
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
-                    .artworkDrop(job)
+                    .artworkDrop(job, reorder: true)
                 CardStatusOverlay(job: job)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
@@ -540,7 +557,7 @@ struct QueueList: View {
 
     var body: some View {
         @Bindable var store = store
-        List(selection: $store.selection) {
+        List(selection: Binding(get: { store.selectedIDs }, set: { store.select($0) })) {
             ForEach(store.groups) { group in
                 Section {
                     ForEach(group.jobs) { job in
@@ -549,12 +566,14 @@ struct QueueList: View {
                             .contextMenu { JobContextMenu(job: job) }
                             .listRowBackground(Color.clear)
                     }
+                    .onMove { store.move(inGroup: group.id, from: $0, to: $1) }
                 } header: {
                     if !group.title.isEmpty {
                         HStack {
                             Text(group.title).font(.headline)
                             Text(group.subtitle).font(.caption).foregroundStyle(.secondary)
                         }
+                        .contextMenu { GroupMoveMenu(group: group) }
                     }
                 }
             }
@@ -693,9 +712,9 @@ struct MissingToolsBanner: View {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
             VStack(alignment: .leading, spacing: 2) {
                 Text("ffmpeg wasn't found").font(.headline)
-                Text("Install it with Homebrew in Terminal:  brew install ffmpeg atomicparsley")
+                Text("This copy of MangoFlicks was built without its own ffmpeg. Download the full app from github.com/akiwumi/mangoflicks, or install ffmpeg with Homebrew:  brew install ffmpeg")
                     .font(.callout).textSelection(.enabled)
-                Text("Or choose a folder that holds ffmpeg and ffprobe in Settings ▸ Tools. A copy built into the app (--bundle-ffmpeg) is used first.")
+                Text("You can also choose a folder that holds ffmpeg and ffprobe in Settings ▸ Tools.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -719,6 +738,16 @@ struct JobContextMenu: View {
                 Button("Remove from Queue") { store.dequeue([job]) }
             } else {
                 Button("Add to Queue") { store.enqueue([job]) }
+            }
+            Divider()
+        }
+        if store.canMove(job) {
+            let ids = store.movingIDs(for: job)
+            Menu("Move in Queue") {
+                Button("Move to Top") { store.move(ids, .top) }
+                Button("Move Up") { store.move(ids, .up) }
+                Button("Move Down") { store.move(ids, .down) }
+                Button("Move to Bottom") { store.move(ids, .bottom) }
             }
             Divider()
         }

@@ -1,6 +1,6 @@
 # MangoFlicks features
 
-Version 0.4.0. Everything below is built into the app.
+Version 0.4.1. Everything below is built into the app, including the tools it needs: nothing else has to be installed.
 
 ## Matching and metadata
 
@@ -42,7 +42,7 @@ Version 0.4.0. Everything below is built into the app.
   HDR becomes HEVC 10-bit even when the preset says H.264.
 - **Dolby Vision** profiles 5 and 8 are copied with their Dolby Vision box. Profile 7 from Blu-ray doesn't play in the TV
   app, so its HDR10 base layer is kept.
-- **Tone-map to SDR** in the Custom preset, when ffmpeg has the zscale filter.
+- **Tone-map to SDR** in the Custom preset, with the zscale filter in the built-in ffmpeg.
 - **Automatic deinterlacing** with bwdif. Interlaced video is found from the field order or a brief check of 500 frames.
   Automatic, Always or Never, globally or per video.
 - HDR, Dolby Vision and Interlaced badges on the cards.
@@ -86,6 +86,10 @@ Version 0.4.0. Everything below is built into the app.
 - **Drag and drop** files and folders onto the window or the Dock icon.
 - **Watch folders** that pick up new files once they have finished downloading or copying.
 - **Start, pause, resume and stop** the queue, or stop after the current video. Pausing freezes the encode in place.
+- **Reorder the queue.** Drag cards in the grid or rows in the list, or use Move to Top, Move Up, Move Down and Move to
+  Bottom (⌥⌘↑ and ⌥⌘↓, with ⇧ for top and bottom). Several selected videos move together. A whole show, Films or Home
+  Videos moves from the group's header menu, or by dragging a card onto another group. The queue runs in exactly the
+  order shown, and the order is saved with it. A video already being converted stays where it is.
 - **Auto-start** when videos are added, if you want it.
 - **The queue survives a restart.** Unfinished videos come back ready, finished ones keep their notes.
 - **Notifications** for a finished video (with its poster), a failed one and a finished queue.
@@ -111,6 +115,6 @@ Version 0.4.0. Everything below is built into the app.
 
 ## Tools
 
-- Uses ffmpeg and ffprobe from inside the app, from Homebrew, or from a folder you choose, in that order.
-- Optional AtomicParsley for cast and director tags.
-- The build script can bundle static ffmpeg builds into the app, so it needs no Homebrew.
+- **Built-in tools.** ffmpeg 9.1, ffprobe and AtomicParsley come inside the app, built from source as static programs.
+  Homebrew or a folder you choose are only used by builds made without them.
+- **Acknowledgements** in the MangoFlicks menu list every bundled component and its licence.

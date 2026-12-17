@@ -410,7 +410,7 @@ private struct ToolsSettings: View {
             }
             .id(refresh)
             Section("Where MangoFlicks looks") {
-                Text("1. Inside the app (Contents/Resources/bin), if it was built with --bundle-ffmpeg\n2. Homebrew (/opt/homebrew/bin, /usr/local/bin)\n3. Your tools folder below")
+                Text("1. The copies built into MangoFlicks, which the downloaded app includes\n2. Homebrew (/opt/homebrew/bin, /usr/local/bin)\n3. Your tools folder below")
                     .font(.caption).foregroundStyle(.secondary)
                 FolderRow(title: "Tools folder", path: ffmpegFolder) {
                     if let p = chooseFolder(prompt: "Use This Folder", message: "Choose a folder that holds ffmpeg and ffprobe.", start: ffmpegFolder) {
@@ -420,10 +420,9 @@ private struct ToolsSettings: View {
                 if !ffmpegFolder.isEmpty {
                     Button("Clear Tools Folder") { ffmpegFolder = "" }
                 }
-                Text("Install with Homebrew:  brew install ffmpeg atomicparsley")
+                Text("Nothing to install: the downloaded app carries its own ffmpeg, ffprobe and AtomicParsley. Homebrew copies are only used by builds made without them.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
             }
         }
         .formStyle(.grouped)

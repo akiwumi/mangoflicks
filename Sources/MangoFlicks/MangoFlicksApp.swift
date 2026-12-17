@@ -76,6 +76,11 @@ struct MangoFlicksApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About MangoFlicks") { SplashController.showAbout() }
+                Button("Acknowledgements") {
+                    if let url = Bundle.main.url(forResource: "THIRD-PARTY-NOTICES", withExtension: "txt") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
             }
             CommandGroup(after: .newItem) {
                 Button("Add Videos…") { store.showImporter = true }
@@ -117,6 +122,19 @@ struct MangoFlicksApp: App {
                 }
                 .disabled(store.selectedJob == nil)
                 Button("Queue All Ready Videos") { store.queueAll() }
+                Divider()
+                Button("Move to Top") { store.move(store.movingIDs(for: nil), .top) }
+                    .keyboardShortcut(.upArrow, modifiers: [.command, .option, .shift])
+                    .disabled(store.selectedIDs.isEmpty)
+                Button("Move Up") { store.move(store.movingIDs(for: nil), .up) }
+                    .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                    .disabled(store.selectedIDs.isEmpty)
+                Button("Move Down") { store.move(store.movingIDs(for: nil), .down) }
+                    .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                    .disabled(store.selectedIDs.isEmpty)
+                Button("Move to Bottom") { store.move(store.movingIDs(for: nil), .bottom) }
+                    .keyboardShortcut(.downArrow, modifiers: [.command, .option, .shift])
+                    .disabled(store.selectedIDs.isEmpty)
                 Divider()
                 Button("Choose Match for Selected…") {
                     store.matchPickerJob = store.selectedJob

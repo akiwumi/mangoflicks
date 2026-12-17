@@ -12,7 +12,7 @@ Legend: ✅ yes · ◐ partly · — no · ? not stated in the app's official li
 |---|---|---|---|---|---|
 | Drag & drop files and folders | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Watch folders | ✅ | ✅ (Plus) | — | — | ? |
-| Queue with manual start, pause, reorder | ◐ no reorder yet | ✅ | ✅ | ✅ | ✅ |
+| Queue with manual start, pause, reorder | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Film & TV metadata lookup | ✅ TMDb + TheTVDB | ✅ TMDb + TheTVDB | ✅ TMDb, TheTVDB, iTunes | — | — |
 | Artwork choice incl. wide TV art | ✅ | ✅ | ◐ | — | — |
 | Home video, podcast, education kinds | ✅ | ? | ◐ manual | — | — |
@@ -22,6 +22,7 @@ Legend: ✅ yes · ◐ partly · — no · ? not stated in the app's official li
 | Device presets + custom | ✅ | ✅ | — | ✅ | ✅ |
 | AAC stereo + 5.1 surround | ✅ | ✅ | ◐ | ✅ | ? |
 | Keeps HDR10 / HLG / Dolby Vision | ✅ | ✅ | ◐ when copying | ✅ | ? |
+| HDR → SDR tone-mapping | ✅ | ? | — | ✅ | ? |
 | Automatic deinterlacing | ✅ | ? | — | ✅ | ? |
 | Chapters (keep / edit) | ✅ | ✅ | ✅ | ✅ | ? |
 | Soft subtitles (multiple) | ✅ | ✅ | ✅ | ✅ | ? |
@@ -37,11 +38,11 @@ Legend: ✅ yes · ◐ partly · — no · ? not stated in the app's official li
 | AppleScript / command line | ✅ | ✅ (Plus) | ? | ◐ CLI | ? |
 | Queue kept after restart | ✅ | ? | ? | ✅ | ? |
 | Notifications / menu-bar progress | ✅ | ? | ? | ✅ | ? |
-| Single app, no extra installs | ◐ bundled ffmpeg optional | ✅ | ✅ | ✅ | ✅ |
+| Single app, no extra installs | ✅ ffmpeg built in | ✅ | ✅ | ✅ | ✅ |
 | Price | Free | Subscription ($9.49/yr Basic, $18.49/yr Plus) or $34.99 for 3.x | Free, open source | Free, open source | $19.99 (or Setapp) |
 
-Compared on 16 December 2026 using each app's official listing (iFlicks 3.10, Subler 1.9.1, HandBrake 1.11.2,
-Permute 3.11.9). "?" means the listing doesn't mention it; the feature may still exist. Prices may change.
+Compared on 17 December 2026: MangoFlicks 0.4.1 against each app's official listing (iFlicks 3.10, Subler 1.9.1,
+HandBrake 1.11.2, Permute 3.11.9). "?" means the listing doesn't mention it; the feature may still exist. Prices may change.
 
 Sources: [iFlicks](https://apps.apple.com/us/app/iflicks/id408937559) ·
 [Subler](https://github.com/SublerApp/Subler) · [HandBrake](https://handbrake.fr) ·
@@ -58,5 +59,5 @@ Sources: [iFlicks](https://apps.apple.com/us/app/iflicks/id408937559) ·
   to the TV app.
 - **Permute 3** is a general media converter. Its listing doesn't go into detail on many of the features in the table,
   which is why it has more "?" marks.
-- **MangoFlicks** has no way to reorder the queue yet: videos run in the order they were queued. It needs ffmpeg from
-  Homebrew unless a static build is bundled into the app.
+- **MangoFlicks** carries its own ffmpeg, ffprobe and AtomicParsley, so nothing else has to be installed. The queue runs
+  in the order it's shown, and videos and whole shows can be dragged or moved with the Queue menu.

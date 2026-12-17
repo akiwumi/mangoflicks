@@ -103,7 +103,14 @@ Status key: ✅ built · 🔧 in progress · ⬜ to do
 - ⬜ Watch a real copy to the NAS show its progress
 - ✅ Repo docs for distribution (2026-12-17): README rewritten, docs/FEATURES.md, docs/DESCRIPTION.md, docs/COMPARISON.md,
   docs/DEVELOPMENT.md, two screenshots and a comparison chart in docs/screenshots, .gitignore
-- ⬜ Queue reordering (the comparison chart marks it as missing)
+- ✅ 0.4.1 (2026-12-17): static ffmpeg 9.1, ffprobe and AtomicParsley built from official sources and bundled in the
+  app (scripts/build-tools.sh), so the download needs no Homebrew. Notices, licences, Acknowledgements menu item, and the
+  source archives attached to each release. Smoke test with only the bundled tools: HEVC VideoToolbox, libx265, HDR → SDR
+  with zscale, SRT burn-in, PGS OCR, AC3 5.1 and AtomicParsley cast tags all pass
+- ✅ Queue reordering (2026-12-17): drag in grid and list, Move to Top / Up / Down / Bottom (⌥⌘↑ ⌥⌘↓), whole groups,
+  multi-selection, running video stays put, order saved in queue.json
+- ⬜ Drag-to-reorder tried by hand (the background test tool can't start a macOS drag; the menu moves were checked in the app)
+- ⬜ Universal (Intel) build of the app and the tools
 
 ## Phase 2: Metadata and artwork ✅ (needs real-world testing)
 **Goal:** every film and episode shows the right title, poster and details in the TV app.

@@ -6,6 +6,8 @@ import Foundation
 struct PersistedQueue: Codable {
     var version = 1
     var jobs: [PersistedJob]
+    /// Shows whose episodes were reordered by hand.
+    var manualGroups: [String]? = nil
 }
 
 struct PersistedSubtitle: Codable {
@@ -109,7 +111,7 @@ extension QueueStore {
     private func snapshot() -> Data? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        return try? encoder.encode(PersistedQueue(jobs: jobs.map(persisted)))
+        return try? encoder.encode(PersistedQueue(jobs: jobs.map(persisted), manualGroups: manualGroups.sorted()))
     }
 
     /// Writes the queue now, if anything changed since the last save.
@@ -144,6 +146,7 @@ extension QueueStore {
     func restoreQueue() {
         guard let data = try? Data(contentsOf: Self.queueFile),
               let saved = try? JSONDecoder().decode(PersistedQueue.self, from: data) else { return }
+        manualGroups.formUnion(saved.manualGroups ?? [])
         let fm = FileManager.default
         for p in saved.jobs {
             let url = URL(fileURLWithPath: p.sourcePath)

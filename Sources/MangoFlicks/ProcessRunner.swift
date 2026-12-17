@@ -36,9 +36,13 @@ enum FFmpegLocator {
         Bundle.main.resourceURL?.appendingPathComponent("bin", isDirectory: true).path
     }
 
+    /// Set MANGOFLICKS_BUNDLED_TOOLS_ONLY=1 to ignore Homebrew and the tools folder (used to test a release build).
+    static var bundledOnly: Bool { ProcessInfo.processInfo.environment["MANGOFLICKS_BUNDLED_TOOLS_ONLY"] == "1" }
+
     private static func folders() -> [(String, Origin)] {
         var dirs: [(String, Origin)] = []
         if let bin = bundledFolder { dirs.append((bin, .bundled)) }
+        if bundledOnly { return dirs }
         dirs += searchPaths.map { ($0, .homebrew) }
         let custom = AppSettings.ffmpegFolder
         if !custom.isEmpty { dirs.append(((custom as NSString).expandingTildeInPath, .custom)) }

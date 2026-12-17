@@ -6,7 +6,17 @@ import AppKit
 @Observable
 final class QueueStore {
     var jobs: [ConversionJob] = []
-    var selection: ConversionJob.ID?
+    /// The video shown in the drawers. Always one of `selectedIDs` when anything is selected.
+    var selection: ConversionJob.ID? {
+        didSet {
+            guard let s = selection else { selectedIDs = []; return }
+            if !selectedIDs.contains(s) { selectedIDs = [s] }
+        }
+    }
+    /// Every selected video (⌘-click or ⇧-click selects more than one); moves act on all of them.
+    var selectedIDs: Set<ConversionJob.ID> = []
+    /// Shows whose episodes were put in order by hand, so they no longer sort by season and episode.
+    var manualGroups: Set<String> = []
     var isRunning = false
     /// The queue is paused: the current encode is frozen and nothing new starts.
     var isPaused = false
@@ -61,53 +71,58 @@ final class QueueStore {
 
     // MARK: Grouping
 
-    /// TV episodes are grouped by show and sorted by season and episode; films and home videos follow.
+    /// Videos are grouped by show (or Films / Home Videos). Groups appear in the order of the queue, and so do the
+    /// videos inside them, except that a show's episodes run in season and episode order until one is moved by hand.
     var groups: [QueueGroup] {
         guard UserDefaults.standard.object(forKey: AppSettings.Key.groupShows) as? Bool ?? true else {
             return [QueueGroup(id: "all", title: "", subtitle: "", kind: nil, jobs: jobs)]
         }
-        var shows: [String: [ConversionJob]] = [:]
-        var showOrder: [String] = []
-        var films: [ConversionJob] = []
-        var home: [ConversionJob] = []
+        var members: [String: [ConversionJob]] = [:]
+        var order: [String] = []
         for job in jobs {
-            switch job.metadata.kind {
-            case .tvShow, .podcast, .education:
-                let name = job.metadata.showName.trimmingCharacters(in: .whitespaces)
-                let prefix = job.metadata.kind == .tvShow ? "" : job.metadata.kind.rawValue.lowercased() + ":"
-                let key = prefix + (name.isEmpty ? "unknown show" : name.lowercased())
-                if shows[key] == nil { showOrder.append(key) }
-                shows[key, default: []].append(job)
-            case .movie: films.append(job)
-            case .homeVideo: home.append(job)
+            let key = Self.groupID(of: job)
+            if members[key] == nil { order.append(key) }
+            members[key, default: []].append(job)
+        }
+        return order.map { key in
+            var list = members[key] ?? []
+            if key.hasPrefix("show:") {
+                if !manualGroups.contains(key) {
+                    list.sort {
+                        ($0.metadata.season, $0.metadata.episode, $0.sourceURL.lastPathComponent)
+                            < ($1.metadata.season, $1.metadata.episode, $1.sourceURL.lastPathComponent)
+                    }
+                }
+                let name = list.first?.metadata.showName ?? ""
+                let kind = list.first?.metadata.kind ?? .tvShow
+                let seasons = Set(list.map(\.metadata.season)).sorted()
+                let seasonText = kind == .tvShow
+                    ? (seasons.count == 1 ? "Season \(seasons[0])" : "Seasons \(seasons.first!)–\(seasons.last!)")
+                    : kind.rawValue
+                let unit = kind == .education ? "lesson" : "episode"
+                return QueueGroup(id: key, title: name.isEmpty ? "Unknown \(kind.rawValue)" : name,
+                                  subtitle: "\(seasonText) · \(list.count) \(unit)\(list.count == 1 ? "" : "s")",
+                                  kind: kind, jobs: list)
+            } else if key == "films" {
+                return QueueGroup(id: key, title: "Films", subtitle: "\(list.count) film\(list.count == 1 ? "" : "s")",
+                                  kind: .movie, jobs: list)
+            } else {
+                return QueueGroup(id: key, title: "Home Videos", subtitle: "\(list.count) video\(list.count == 1 ? "" : "s")",
+                                  kind: .homeVideo, jobs: list)
             }
         }
-        var result: [QueueGroup] = []
-        for key in showOrder.sorted() {
-            let eps = (shows[key] ?? []).sorted {
-                ($0.metadata.season, $0.metadata.episode, $0.sourceURL.lastPathComponent)
-                    < ($1.metadata.season, $1.metadata.episode, $1.sourceURL.lastPathComponent)
-            }
-            let name = eps.first?.metadata.showName ?? ""
-            let kind = eps.first?.metadata.kind ?? .tvShow
-            let seasons = Set(eps.map(\.metadata.season)).sorted()
-            let seasonText = kind == .tvShow
-                ? (seasons.count == 1 ? "Season \(seasons[0])" : "Seasons \(seasons.first!)–\(seasons.last!)")
-                : kind.rawValue
-            let unit = kind == .education ? "lesson" : "episode"
-            result.append(QueueGroup(id: "show:" + key, title: name.isEmpty ? "Unknown \(kind.rawValue)" : name,
-                                     subtitle: "\(seasonText) · \(eps.count) \(unit)\(eps.count == 1 ? "" : "s")",
-                                     kind: kind, jobs: eps))
+    }
+
+    /// The group a video belongs to: "show:<name>", "films" or "home".
+    static func groupID(of job: ConversionJob) -> String {
+        switch job.metadata.kind {
+        case .tvShow, .podcast, .education:
+            let name = job.metadata.showName.trimmingCharacters(in: .whitespaces)
+            let prefix = job.metadata.kind == .tvShow ? "" : job.metadata.kind.rawValue.lowercased() + ":"
+            return "show:" + prefix + (name.isEmpty ? "unknown show" : name.lowercased())
+        case .movie: return "films"
+        case .homeVideo: return "home"
         }
-        if !films.isEmpty {
-            result.insert(QueueGroup(id: "films", title: "Films", subtitle: "\(films.count) film\(films.count == 1 ? "" : "s")",
-                                     kind: .movie, jobs: films), at: 0)
-        }
-        if !home.isEmpty {
-            result.append(QueueGroup(id: "home", title: "Home Videos", subtitle: "\(home.count) video\(home.count == 1 ? "" : "s")",
-                                     kind: .homeVideo, jobs: home))
-        }
-        return result
     }
 
     /// Every video in the order it's shown, which is also the order the queue runs in.

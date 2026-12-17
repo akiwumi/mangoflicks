@@ -88,6 +88,7 @@ The full list is in [docs/FEATURES.md](docs/FEATURES.md). In short:
 
 **Queue and automation**
 - Drag and drop files and folders, watch folders, and start, pause or resume the queue at any point
+- Reorder the queue by dragging cards or rows, or with Move Up and Move Down (⌥⌘↑ and ⌥⌘↓). Whole shows move too
 - The queue survives a restart. Notifications and a menu-bar item show what is happening
 - AppleScript, a `mangoflicks://` URL scheme and a command line
 
@@ -110,7 +111,7 @@ Legend: ✅ yes · ◐ partly · — no · ? not stated in the app's official li
 |---|---|---|---|---|---|
 | Drag & drop files and folders | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Watch folders | ✅ | ✅ (Plus) | — | — | ? |
-| Queue with manual start, pause, reorder | ◐ no reorder yet | ✅ | ✅ | ✅ | ✅ |
+| Queue with manual start, pause, reorder | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Film & TV metadata lookup | ✅ TMDb + TheTVDB | ✅ TMDb + TheTVDB | ✅ TMDb, TheTVDB, iTunes | — | — |
 | Artwork choice incl. wide TV art | ✅ | ✅ | ◐ | — | — |
 | Home video, podcast, education kinds | ✅ | ? | ◐ manual | — | — |
@@ -120,6 +121,7 @@ Legend: ✅ yes · ◐ partly · — no · ? not stated in the app's official li
 | Device presets + custom | ✅ | ✅ | — | ✅ | ✅ |
 | AAC stereo + 5.1 surround | ✅ | ✅ | ◐ | ✅ | ? |
 | Keeps HDR10 / HLG / Dolby Vision | ✅ | ✅ | ◐ when copying | ✅ | ? |
+| HDR → SDR tone-mapping | ✅ | ? | — | ✅ | ? |
 | Automatic deinterlacing | ✅ | ? | — | ✅ | ? |
 | Chapters (keep / edit) | ✅ | ✅ | ✅ | ✅ | ? |
 | Soft subtitles (multiple) | ✅ | ✅ | ✅ | ✅ | ? |
@@ -135,13 +137,13 @@ Legend: ✅ yes · ◐ partly · — no · ? not stated in the app's official li
 | AppleScript / command line | ✅ | ✅ (Plus) | ? | ◐ CLI | ? |
 | Queue kept after restart | ✅ | ? | ? | ✅ | ? |
 | Notifications / menu-bar progress | ✅ | ? | ? | ✅ | ? |
-| Single app, no extra installs | ◐ bundled ffmpeg optional | ✅ | ✅ | ✅ | ✅ |
+| Single app, no extra installs | ✅ ffmpeg built in | ✅ | ✅ | ✅ | ✅ |
 | Price | Free | Subscription ($9.49/yr Basic, $18.49/yr Plus) or $34.99 for 3.x | Free, open source | Free, open source | $19.99 (or Setapp) |
 
 </details>
 
-Compared on 16 December 2026 using each app's official listing (iFlicks 3.10, Subler 1.9.1, HandBrake 1.11.2,
-Permute 3.11.9). "?" means the listing doesn't mention it; the feature may still exist. Prices may change.
+Compared on 17 December 2026: MangoFlicks 0.4.1 against each app's official listing (iFlicks 3.10, Subler 1.9.1,
+HandBrake 1.11.2, Permute 3.11.9). "?" means the listing doesn't mention it; the feature may still exist. Prices may change.
 
 Sources: [iFlicks](https://apps.apple.com/us/app/iflicks/id408937559) ·
 [Subler](https://github.com/SublerApp/Subler) · [HandBrake](https://handbrake.fr) ·
@@ -152,39 +154,21 @@ More detail in [docs/COMPARISON.md](docs/COMPARISON.md).
 
 - macOS 14 Sonoma or newer. On-device AI subtitles use Apple's newer speech engine on macOS 26 and the older one before it
 - A Mac with Apple silicon. Intel Macs should build from source but haven't been tested
-- ffmpeg and ffprobe, from Homebrew or a static build bundled into the app
-- AtomicParsley (optional), which writes cast and director into the file
+- Nothing else. ffmpeg, ffprobe and AtomicParsley are built into the downloaded app
 
 ## Install
 
-1. **Download** [MangoFlicks.zip](https://github.com/akiwumi/mangoflicks/releases/latest/download/MangoFlicks.zip) and
-   double-click it to unzip. You get `MangoFlicks.app`.
+1. **Download** [MangoFlicks.zip](https://github.com/akiwumi/mangoflicks/releases/latest/download/MangoFlicks.zip)
+   (about 32 MB) and double-click it to unzip. You get `MangoFlicks.app`.
 2. **Drag MangoFlicks.app into your Applications folder.**
 3. **Open it the first time.** MangoFlicks isn't notarised by Apple yet, so macOS blocks it the first time. Either:
    - right-click (or Control-click) MangoFlicks in Applications, choose **Open**, then **Open** again; or
    - try to open it once, then go to **System Settings ▸ Privacy & Security**, scroll down and click **Open Anyway**.
 
    You only need to do this once.
-4. **Install ffmpeg**, the free engine MangoFlicks uses to convert video. Open the **Terminal** app and paste these
-   lines one at a time, pressing Return after each:
-
-   ```bash
-   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-   ```
-   This installs Homebrew, the standard tool for adding free software to a Mac. Follow what it prints at the end.
-
-   ```bash
-   brew install ffmpeg
-   ```
-
-   Optional, so cast and director are written into the files:
-
-   ```bash
-   brew install atomicparsley
-   ```
-5. **Add a TMDb key.** Make a free account at <https://www.themoviedb.org>, get an API key at
+4. **Add a TMDb key.** Make a free account at <https://www.themoviedb.org>, get an API key at
    <https://www.themoviedb.org/settings/api>, and paste it into MangoFlicks under **Settings ▸ Metadata**.
-6. **Drop in a video.** The first time a file is added to the TV app, macOS asks whether MangoFlicks may control "TV".
+5. **Drop in a video.** The first time a file is added to the TV app, macOS asks whether MangoFlicks may control "TV".
    Click **OK**.
 
 ## Optional setup
@@ -237,17 +221,20 @@ mangoflicks status
   [The Movie Database](https://www.themoviedb.org).
 - TV metadata and artwork also come from [TheTVDB](https://thetvdb.com). Please consider adding missing information or
   subscribing.
-- Video work is done by [FFmpeg](https://ffmpeg.org), which is licensed under the LGPL or GPL depending on how it is built.
-  Homebrew's ffmpeg is a GPL build. If you distribute MangoFlicks with an ffmpeg bundled inside, the distribution has to
-  follow that ffmpeg's licence, including offering its source code.
-- Cast and crew tags are written by [AtomicParsley](https://github.com/wez/atomicparsley) when it is installed.
+- Video work is done by [FFmpeg](https://ffmpeg.org) with x264, x265, zimg and libass. Cast and crew tags are written by
+  [AtomicParsley](https://github.com/wez/atomicparsley). Both are built into the app from their official sources and are
+  GPL software. Versions, licences and the source archives are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md),
+  and in the app under **MangoFlicks ▸ Acknowledgements**.
 - Subtitle search ideas (SubDL search with season-pack unpacking, local-first subtitle discovery, manual search links) are
   modelled on [GetSubtitle](https://github.com/fpenguin/getsubtitle) by David Hahn, MIT License.
 
 ## License
 
-No licence has been chosen yet. Until one is added, all rights are reserved by the author. MIT is a common choice for an
-app like this.
+No licence has been chosen yet for MangoFlicks' own code. Until one is added, all rights are reserved by the author.
+
+The tools bundled in the app (ffmpeg, ffprobe, AtomicParsley) are GPL software. They run as separate programs and keep
+their own licences, which are included with the app. MangoFlicks' own code can use whatever licence its author picks;
+GPL-3.0 for the whole app is the simplest choice if you want no doubt at all. This is not legal advice.
 
 ## Disclaimer
 
@@ -261,15 +248,17 @@ Needs Xcode or the Command Line Tools, and macOS 14 or newer.
 ```bash
 git clone https://github.com/akiwumi/mangoflicks.git
 cd mangoflicks
-brew install ffmpeg atomicparsley
+brew install cmake pkgconf meson ninja autoconf automake libtool   # build tools only
+./scripts/build-tools.sh            # builds static ffmpeg, ffprobe and AtomicParsley from source (a few minutes)
 ./scripts/build-app.sh --install
 ```
 
-This builds the app and installs it in `/Applications`. Leave out `--install` to build into `./build` only. To make the
-download zip, run `ditto -c -k --keepParent build/MangoFlicks.app build/MangoFlicks.zip`.
+This builds the app with the tools inside and installs it in `/Applications`. Leave out `--install` to build into
+`./build` only. To skip the tools, run `brew install ffmpeg atomicparsley` and build with `--no-tools`; the app then
+uses Homebrew's copies. To make the download zip, run `ditto -c -k --keepParent build/MangoFlicks.app build/MangoFlicks.zip`.
 
 ## Development
 
-Building, bundling ffmpeg and the project layout are described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Building, the bundled tools and the project layout are described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 Created by Eugene Akiwumi. © 2026 Eugene Akiwumi.

@@ -71,7 +71,7 @@
   <thead>
     <tr>
       <th>Feature</th>
-      <th class="mf">MangoFlicks<span class="ver">0.4</span></th>
+      <th class="mf">MangoFlicks<span class="ver">0.4.1</span></th>
       <th>iFlicks 3<span class="ver">3.10</span></th>
       <th>Subler<span class="ver">1.9.1</span></th>
       <th>HandBrake<span class="ver">1.11.2</span></th>
@@ -81,7 +81,7 @@
   <tbody></tbody>
 </table>
 <p class="foot">
-  Compared on 16 December 2026 using each app's official listing (iFlicks 3.10, Subler 1.9.1, HandBrake 1.11.2, Permute 3.11.9).
+  Compared on 17 December 2026: MangoFlicks 0.4.1 against each app's official listing (iFlicks 3.10, Subler 1.9.1, HandBrake 1.11.2, Permute 3.11.9).
   "?" means the listing doesn't mention it; the feature may still exist. Prices may change.<br>
   Sources: apps.apple.com/us/app/iflicks/id408937559 · github.com/SublerApp/Subler · handbrake.fr · apps.apple.com/ca/app/permute-3/id1444998321
 </p>
@@ -90,7 +90,7 @@
 const rows = [
   ["Drag & drop files and folders", "y", "y", "y", "y", "y"],
   ["Watch folders", "y", "y|Plus", "n", "n", "u"],
-  ["Queue with manual start, pause, reorder", "p|no reorder yet", "y", "y", "y", "y"],
+  ["Queue with manual start, pause, reorder", "y", "y", "y", "y", "y"],
   ["Film & TV metadata lookup", "y|TMDb + TheTVDB", "y|TMDb + TheTVDB", "y|TMDb, TheTVDB, iTunes", "n", "n"],
   ["Artwork choice incl. wide TV art", "y", "y", "p", "n", "n"],
   ["Home video, podcast, education kinds", "y", "u", "p|manual", "n", "n"],
@@ -100,6 +100,7 @@ const rows = [
   ["Device presets + custom", "y", "y", "n", "y", "y"],
   ["AAC stereo + 5.1 surround", "y", "y", "p", "y", "u"],
   ["Keeps HDR10 / HLG / Dolby Vision", "y", "y", "p|when copying", "y", "u"],
+  ["HDR → SDR tone-mapping", "y", "u", "n", "y", "u"],
   ["Automatic deinterlacing", "y", "u", "n", "y", "u"],
   ["Chapters (keep / edit)", "y", "y", "y", "y", "u"],
   ["Soft subtitles (multiple)", "y", "y", "y", "y", "u"],
@@ -115,7 +116,7 @@ const rows = [
   ["AppleScript / command line", "y", "y|Plus", "u", "p|CLI", "u"],
   ["Queue kept after restart", "y", "u", "u", "y", "u"],
   ["Notifications / menu-bar progress", "y", "u", "u", "y", "u"],
-  ["Single app, no extra installs", "p|bundled ffmpeg optional", "y", "y", "y", "y"],
+  ["Single app, no extra installs", "y|ffmpeg built in", "y", "y", "y", "y"],
 ];
 const price = ["Price", "Free", "Subscription ($9.49/yr Basic, $18.49/yr Plus) or $34.99 for 3.x",
                "Free, open source", "Free, open source", "$19.99 (or Setapp)"];
