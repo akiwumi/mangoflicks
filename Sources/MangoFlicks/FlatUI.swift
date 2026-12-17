@@ -75,23 +75,64 @@ extension ConversionJob {
 
 // MARK: - Poster
 
-/// A 2:3 poster: your poster, the looked-up one, or a "No poster" placeholder.
+/// Loads poster images once and remembers them, so the frame can follow each image's own shape.
+@MainActor @Observable
+final class PosterCache {
+    static let shared = PosterCache()
+    private(set) var images: [URL: NSImage] = [:]
+    private var loading: Set<URL> = []
+
+    func image(for url: URL) -> NSImage? {
+        if let image = images[url] { return image }
+        load(url)
+        return nil
+    }
+
+    private func load(_ url: URL) {
+        guard !loading.contains(url) else { return }
+        loading.insert(url)
+        Task {
+            let data: Data?
+            if url.isFileURL {
+                data = try? Data(contentsOf: url)
+            } else {
+                data = try? await URLSession.shared.data(from: url).0
+            }
+            if let data, let image = NSImage(data: data) { images[url] = image }
+            loading.remove(url)
+        }
+    }
+
+    /// Pixel shape of an image, from its bitmap when it has one.
+    static func isLandscape(_ image: NSImage) -> Bool {
+        var size = image.size
+        if let rep = image.representations.first, rep.pixelsWide > 0 {
+            size = CGSize(width: rep.pixelsWide, height: rep.pixelsHigh)
+        }
+        return size.width > size.height * 1.1
+    }
+}
+
+/// A poster in its own shape: 2:3 for a portrait poster, 16:9 for landscape art,
+/// or a 2:3 "No poster" placeholder.
 struct PosterImage: View {
     let job: ConversionJob
     var cornerRadius: CGFloat = 8
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let url = job.metadata.posterURL
+        let image = url.flatMap { PosterCache.shared.image(for: $0) }
+        let landscape = image.map(PosterCache.isLandscape) ?? false
         Color.clear
-            .aspectRatio(2 / 3, contentMode: .fit)
+            .aspectRatio(landscape ? 16 / 9 : 2 / 3, contentMode: .fit)
             .overlay {
-                if let url = job.metadata.posterURL {
-                    // Portrait posters fill the frame; landscape art is shown whole over a blurred copy of itself.
-                    ZStack {
-                        RemoteImage(url: url).aspectRatio(contentMode: .fill).blur(radius: 18).opacity(0.6)
-                        RemoteImage(url: url).aspectRatio(contentMode: .fit)
-                    }
-                    .background(Theme.well)
+                if let image {
+                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                } else if url != nil {
+                    ProgressView().controlSize(.small)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Theme.well)
                 } else {
                     VStack(spacing: 6) {
                         Image(systemName: "photo").font(.system(size: 24, weight: .light))
@@ -104,6 +145,15 @@ struct PosterImage: View {
                 }
             }
             .clipShape(shape)
+            .animation(.easeOut(duration: 0.2), value: landscape)
+    }
+}
+
+extension ConversionJob {
+    /// True once the poster in use has loaded and is wider than tall.
+    @MainActor var posterIsLandscape: Bool {
+        guard let url = metadata.posterURL, let image = PosterCache.shared.image(for: url) else { return false }
+        return PosterCache.isLandscape(image)
     }
 }
 
@@ -376,9 +426,12 @@ struct PosterEditor: View {
     @State private var targeted = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        let wide = job.posterIsLandscape
+        let layout = wide ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        layout {
             PosterImage(job: job, cornerRadius: 6)
-                .frame(width: 110)
+                .frame(width: wide ? nil : 110)
+                .frame(maxWidth: wide ? .infinity : nil)
                 .overlay {
                     if targeted {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
