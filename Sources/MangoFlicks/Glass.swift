@@ -74,21 +74,39 @@ struct GlassSection<Content: View>: View {
         self.content = content()
     }
 
+    @Environment(\.flatSections) private var flat
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(title.uppercased())
-                    .font(.caption.weight(.semibold))
-                    .tracking(1.4)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                trailing
+        if flat {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(title.uppercased())
+                        .font(.system(size: 11, weight: .bold))
+                        .tracking(0.8)
+                        .foregroundStyle(Theme.inkMuted)
+                    Spacer()
+                    trailing
+                }
+                content
             }
-            content
+            .foregroundStyle(Theme.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(title.uppercased())
+                        .font(.caption.weight(.semibold))
+                        .tracking(1.4)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    trailing
+                }
+                content
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassPanel()
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassPanel()
     }
 }
 
@@ -102,14 +120,26 @@ struct FieldRow<Content: View>: View {
         self.content = content()
     }
 
+    @Environment(\.flatSections) private var flat
+
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(label)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .frame(width: 92, alignment: .trailing)
-            content
-                .frame(maxWidth: .infinity, alignment: .leading)
+        if flat {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(label)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Theme.inkMuted)
+                content
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(label)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 92, alignment: .trailing)
+                content
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 }

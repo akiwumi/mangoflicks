@@ -43,9 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 struct MangoFlicksApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var store: QueueStore
-    @AppStorage("showPreviewDrawer") private var showPreview = false
-    @AppStorage("showInspector") private var showInspector = true
-    @AppStorage("inspectorTab") private var inspectorTab = InspectorTab.metadata.rawValue
+    @AppStorage("libraryPage") private var libraryPage = LibraryPage.upNext.rawValue
     @AppStorage(AppSettings.Key.showMenuBar) private var showMenuBar = true
 
     init() {
@@ -62,7 +60,7 @@ struct MangoFlicksApp: App {
         WindowGroup("MangoFlicks", id: "main") {
             ContentView()
                 .environment(store)
-                .frame(minWidth: 960, minHeight: 600)
+                .frame(minWidth: 1020, minHeight: 640)
                 .onAppear {
                     NSApplication.shared.activate(ignoringOtherApps: true)
                     AppDelegate.store = store
@@ -72,7 +70,8 @@ struct MangoFlicksApp: App {
                     }
                 }
         }
-        .windowToolbarStyle(.unified(showsTitle: true))
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1440, height: 900)
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About MangoFlicks") { SplashController.showAbout() }
@@ -89,14 +88,14 @@ struct MangoFlicksApp: App {
                     .keyboardShortcut("o", modifiers: [.command, .shift])
             }
             CommandGroup(before: .sidebar) {
-                Button(showPreview ? "Hide Preview Drawer" : "Show Preview Drawer") { showPreview.toggle() }
-                    .keyboardShortcut("1", modifiers: [.command, .option])
-                ForEach(Array(InspectorTab.allCases.enumerated()), id: \.element) { n, tab in
-                    Button("Show \(tab.label) Drawer") { inspectorTab = tab.rawValue; showInspector = true }
-                        .keyboardShortcut(KeyEquivalent(Character(String(n + 2))), modifiers: [.command, .option])
+                ForEach(Array(LibraryPage.allCases.enumerated()), id: \.element) { n, p in
+                    Button(p.label) { libraryPage = p.rawValue; store.detailJobID = nil }
+                        .keyboardShortcut(KeyEquivalent(Character(String(n + 1))), modifiers: .command)
                 }
-                Button(showInspector ? "Hide Inspector Drawer" : "Show Inspector Drawer") { showInspector.toggle() }
-                    .keyboardShortcut("i", modifiers: [.command, .option])
+                Divider()
+                Button("Show Details") { store.detailJobID = store.selection }
+                    .keyboardShortcut("i", modifiers: .command)
+                    .disabled(store.selection == nil)
                 Divider()
             }
             CommandMenu("Queue") {

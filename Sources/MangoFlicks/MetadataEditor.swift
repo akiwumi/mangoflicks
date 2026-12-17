@@ -68,10 +68,12 @@ struct InspectorDrawer: View {
 
 struct MetadataInspector: View {
     @Environment(QueueStore.self) private var store
+    @Environment(\.flatSections) private var flat
     @Bindable var job: ConversionJob
+    var showArtwork = true
 
     var body: some View {
-        ArtworkWell(job: job)
+        if showArtwork { ArtworkWell(job: job) }
 
         GlassSection("Match") {
             HStack(spacing: 8) {
@@ -114,10 +116,14 @@ struct MetadataInspector: View {
 
         GlassSection("Details") {
             FieldRow("Kind") {
-                Picker("Kind", selection: $job.metadata.kind) {
-                    ForEach(MediaKind.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) }
+                if flat {
+                    KindPills(kind: $job.metadata.kind)
+                } else {
+                    Picker("Kind", selection: $job.metadata.kind) {
+                        ForEach(MediaKind.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) }
+                    }
+                    .labelsHidden()
                 }
-                .labelsHidden()
             }
             switch job.metadata.kind {
             case .tvShow:
@@ -177,13 +183,22 @@ struct MetadataInspector: View {
             }
         }
 
-        GlassSection("Description") {
-            TextEditor(text: $job.metadata.overview)
-                .font(.callout)
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: 110)
-                .padding(6)
-                .background(.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        GlassSection(flat ? "Summary" : "Description") {
+            if flat {
+                TextEditor(text: $job.metadata.overview)
+                    .font(.system(size: 14, weight: .medium))
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 120)
+                    .padding(8)
+                    .recessed(cornerRadius: 10, fill: Theme.field)
+            } else {
+                TextEditor(text: $job.metadata.overview)
+                    .font(.callout)
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 110)
+                    .padding(6)
+                    .background(.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
         }
 
         if !job.notes.isEmpty || !job.appliedRules.isEmpty {
@@ -191,6 +206,50 @@ struct MetadataInspector: View {
                 ForEach(job.appliedRules, id: \.self) { Label($0, systemImage: "wand.and.stars").font(.caption) }
                 ForEach(job.notes, id: \.self) { Label($0, systemImage: "info.circle").font(.caption) }
             }
+        }
+    }
+}
+
+/// Film, TV Show, Home Video… as pills: the chosen one is an ink dome.
+struct KindPills: View {
+    @Binding var kind: MediaKind
+
+    var body: some View {
+        FlowRow(spacing: 6) {
+            ForEach(MediaKind.allCases) { k in
+                Button(k == .movie ? "Film" : k.rawValue) { kind = k }
+                    .buttonStyle(TactileButtonStyle(kind: k == kind ? .ink : .raised))
+                    .controlSize(.small)
+            }
+        }
+    }
+}
+
+/// Lays its children out in rows, wrapping when a row is full.
+struct FlowRow: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, widest: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0, x + s.width > width { y += rowHeight + spacing; x = 0; rowHeight = 0 }
+            x += s.width + spacing
+            rowHeight = max(rowHeight, s.height)
+            widest = max(widest, x - spacing)
+        }
+        return CGSize(width: min(widest, width), height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + s.width > bounds.maxX { y += rowHeight + spacing; x = bounds.minX; rowHeight = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
+            x += s.width + spacing
+            rowHeight = max(rowHeight, s.height)
         }
     }
 }

@@ -25,76 +25,12 @@ enum InspectorTab: String, CaseIterable, Identifiable {
 
 struct ContentView: View {
     @Environment(QueueStore.self) private var store
-    @AppStorage(AppSettings.Key.preset) private var presetRaw = ConversionPreset.smart.rawValue
-    @AppStorage(AppSettings.Key.queueLayout) private var layout = "grid"
     @AppStorage(AppSettings.Key.appearance) private var appearance = AppAppearance.system.rawValue
-    @AppStorage("inspectorTab") private var tabRaw = InspectorTab.metadata.rawValue
-    @AppStorage("showInspector") private var showInspector = true
-    @AppStorage("showPreviewDrawer") private var showPreview = false
-    @AppStorage("previewDrawerWidth") private var previewWidth = 360.0
-    @AppStorage("inspectorDrawerWidth") private var inspectorWidth = 360.0
+    @AppStorage("libraryPage") private var pageRaw = LibraryPage.upNext.rawValue
     @State private var ffmpegFound = FFmpegLocator.isAvailable
     @State private var isTargeted = false
-    @AppStorage("libraryPage") private var pageRaw = LibraryPage.upNext.rawValue
-    @State private var windowWidth: CGFloat = 0
-
-    static let mainMinWidth: CGFloat = 500
-
-    /// When the drawers and the page don't fit, widen the window as far as the screen allows,
-    /// then close the preview drawer, then the inspector.
-    private func fitDrawers() {
-        guard windowWidth > 0 else { return }
-        let needed = 220 + Self.mainMinWidth
-            + (showPreview ? previewWidth + 16 : 0)
-            + (showInspector ? inspectorWidth + 16 : 0)
-        let short = needed - windowWidth
-        guard short > 1 else { return }
-        if let window = NSApp.windows.first(where: { $0.isVisible && $0.identifier?.rawValue.hasPrefix("main") == true }),
-           let area = window.screen?.visibleFrame, window.frame.width < area.width - 1 {
-            var frame = window.frame
-            frame.size.width = min(frame.width + short, area.width)
-            frame.origin.x = max(area.minX, min(frame.origin.x, area.maxX - frame.size.width))
-            window.setFrame(frame, display: true, animate: true)
-            return   // the new width calls this again if it still doesn't fit
-        }
-        if showPreview { showPreview = false } else if showInspector { showInspector = false }
-    }
-
-    private var page: LibraryPage {
-        get { LibraryPage(rawValue: pageRaw) ?? .upNext }
-        nonmutating set { pageRaw = newValue.rawValue }
-    }
-    private var pageBinding: Binding<LibraryPage> {
-        Binding(get: { page }, set: { page = $0 })
-    }
-
-    @ViewBuilder private var headerActions: some View {
-        switch page {
-        case .add:
-            EmptyView()
-        case .upNext:
-            Button { store.showImporter = true } label: { Label("Add", systemImage: "plus") }
-                .glassButton()
-            Button("QUEUE ALL") { store.queueAll() }
-                .glassButton(prominent: true)
-                .disabled(!store.hasReadyJobs)
-        case .converting:
-            if store.isRunning {
-                Button {
-                    store.togglePause()
-                } label: {
-                    Label(store.isPaused ? "Resume" : "Pause", systemImage: store.isPaused ? "play.fill" : "pause.fill")
-                }
-                .buttonStyle(TactileButtonStyle(kind: .ink))
-                Button { store.stop() } label: { Label("Stop", systemImage: "stop.fill") }
-                    .glassButton()
-            }
-        case .finished:
-            Button("Clear Finished") { store.clearFinished() }
-                .glassButton()
-                .disabled(store.finishedJobs.isEmpty)
-        }
-    }
+    @State private var search = ""
+    @State private var kind = KindFilter.all
 
     static var importTypes: [UTType] {
         var types: [UTType] = [.movie, .video, .audiovisualContent, .mpeg4Movie, .quickTimeMovie, .avi]
@@ -104,142 +40,88 @@ struct ContentView: View {
         return types
     }
 
-    private var ambientURL: URL? {
-        let job = store.selectedJob ?? store.jobs.first { $0.backdropOrFrame != nil }
-        return job?.backdropOrFrame ?? job?.metadata.artworkURL
+    private var page: LibraryPage {
+        get { LibraryPage(rawValue: pageRaw) ?? .upNext }
+        nonmutating set { pageRaw = newValue.rawValue }
     }
 
-    /// A toolbar toggle that opens a drawer, switches to it, or closes it when it's already showing.
-    private func drawerBinding(_ tab: InspectorTab) -> Binding<Bool> {
-        Binding(
-            get: { showInspector && tabRaw == tab.rawValue },
-            set: { on in
-                if on { tabRaw = tab.rawValue; showInspector = true } else { showInspector = false }
-            }
-        )
+    private var pageBinding: Binding<LibraryPage> {
+        Binding(get: { page }, set: { page = $0; store.detailJobID = nil })
+    }
+
+    private var detailJob: ConversionJob? {
+        guard let id = store.detailJobID else { return nil }
+        return store.jobs.first { $0.id == id }
+    }
+
+    private func open(_ job: ConversionJob) {
+        store.selection = job.id
+        store.detailJobID = job.id
     }
 
     var body: some View {
         @Bindable var store = store
         HStack(spacing: 0) {
             LibrarySidebar(page: pageBinding)
-            if showPreview {
-                PreviewDrawer()
-                    .frame(width: previewWidth)
-                    .drawerPanel()
-                    .overlay(alignment: .trailing) { DrawerResizeHandle(width: $previewWidth, edge: .leading) }
-                    .transition(.move(edge: .leading).combined(with: .opacity))
-            }
-            VStack(alignment: .leading, spacing: 18) {
-                PageHeader(title: page.label) { headerActions }
-                Group {
-                    switch page {
-                    case .add:
-                        AddFilesView(isTargeted: isTargeted)
-                    case .upNext:
-                        if store.upNextJobs.isEmpty {
+            if let job = detailJob {
+                VStack(alignment: .leading, spacing: 20) {
+                    PageHeader(title: job.tileTitle) {
+                        Button("Back to \(page == .add ? LibraryPage.upNext.label : page.label)") { store.detailJobID = nil }
+                            .glassButton()
+                        Button("Find artwork") { store.artworkBrowserJob = job }
+                            .glassButton()
+                            .disabled(job.metadata.tmdbID == nil && job.metadata.tvdbID == nil)
+                    }
+                    DetailsView(job: job).id(job.id)
+                }
+                .padding(.horizontal, 32)
+                .padding(.top, 22)
+                .padding(.bottom, 18)
+                .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                DetailsInspector()
+            } else {
+                VStack(alignment: .leading, spacing: 20) {
+                    PageHeader(title: page.label) { headerActions }
+                    if page == .upNext && !store.upNextJobs.isEmpty { filterRow }
+                    Group {
+                        switch page {
+                        case .add:
                             AddFilesView(isTargeted: isTargeted)
-                        } else if layout == "grid" {
-                            QueueGrid(include: \.isUpNext)
-                        } else {
-                            QueueList(include: \.isUpNext)
-                        }
-                    case .converting:
-                        ConvertingView(isTargeted: isTargeted)
-                    case .finished:
-                        if store.finishedJobs.isEmpty {
-                            EmptyPageNote(symbol: "checkmark.circle", title: "Nothing has finished yet",
-                                          detail: "Converted videos show up here, ready to open in the TV app.")
-                        } else if layout == "grid" {
-                            QueueGrid(include: \.isFinished)
-                        } else {
-                            QueueList(include: \.isFinished)
+                        case .upNext:
+                            if store.upNextJobs.isEmpty {
+                                AddFilesView(isTargeted: isTargeted)
+                            } else {
+                                LibraryGrid(finished: false, search: search, kind: kind, open: open)
+                            }
+                        case .converting:
+                            ConvertingView(isTargeted: isTargeted, open: open)
+                        case .finished:
+                            if store.finishedJobs.isEmpty {
+                                EmptyPageNote(symbol: "checkmark.circle", title: "Nothing has finished yet",
+                                              detail: "Converted videos show up here, ready to open in the TV app.")
+                            } else {
+                                LibraryGrid(finished: true, search: search, kind: .all, open: open)
+                            }
                         }
                     }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .dropDestination(for: URL.self) { urls, _ in
-                    store.add(urls: urls)
-                    if page == .add { page = .upNext }
-                    return true
-                } isTargeted: { isTargeted = $0 }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .dropDestination(for: URL.self) { urls, _ in
+                        store.add(urls: urls)
+                        if page == .add { page = .upNext }
+                        return true
+                    } isTargeted: { isTargeted = $0 }
 
-                if !ffmpegFound { MissingToolsBanner(found: $ffmpegFound) }
-                BottomBar(ffmpegFound: ffmpegFound)
-            }
-            .padding(.horizontal, 26)
-            .padding(.top, 18)
-            .padding(.bottom, 16)
-            .frame(minWidth: Self.mainMinWidth, maxWidth: .infinity)
-            if showInspector {
-                InspectorDrawer(tab: InspectorTab(rawValue: tabRaw) ?? .metadata, close: { showInspector = false })
-                    .frame(width: inspectorWidth)
-                    .drawerPanel()
-                    .overlay(alignment: .leading) { DrawerResizeHandle(width: $inspectorWidth, edge: .trailing) }
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    if !ffmpegFound { MissingToolsBanner(found: $ffmpegFound) }
+                }
+                .padding(.horizontal, 32)
+                .padding(.top, 22)
+                .padding(.bottom, 22)
+                .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
         .tint(Theme.mango)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .clipped()
-        .background {
-            GeometryReader { geo in
-                Color.clear
-                    .onAppear { windowWidth = geo.size.width; fitDrawers() }
-                    .onChange(of: geo.size.width) { _, w in windowWidth = w; fitDrawers() }
-            }
-        }
-        .onChange(of: showPreview) { _, _ in fitDrawers() }
-        .onChange(of: showInspector) { _, _ in fitDrawers() }
-        .background(AmbientBackground(url: ambientURL))
-        .animation(.snappy(duration: 0.3), value: showInspector)
-        .animation(.snappy(duration: 0.3), value: showPreview)
-        .navigationTitle("MangoFlicks")
-        .navigationSubtitle(subtitle)
-        .toolbar {
-            ToolbarItemGroup(placement: .navigation) {
-                Toggle(isOn: $showPreview) {
-                    Label("Preview", systemImage: "sidebar.left")
-                }
-                .help("Show or hide the preview drawer (⌥⌘1)")
-
-                Picker("View", selection: $layout) {
-                    Label("Grid", systemImage: "square.grid.2x2").tag("grid")
-                    Label("List", systemImage: "list.bullet").tag("list")
-                }
-                .pickerStyle(.segmented)
-                .help("Show the queue as a grid or a list")
-            }
-            ToolbarItemGroup(placement: .primaryAction) {
-                Menu {
-                    Button("Add Videos…") { store.showImporter = true }
-                    Button("Add Folder…") { store.showFolderImporter = true }
-                } label: {
-                    Label("Add", systemImage: "plus")
-                } primaryAction: {
-                    store.showImporter = true
-                }
-                .help("Add videos (⌘O) or a folder (⇧⌘O)")
-
-                Picker(selection: $presetRaw) {
-                    ForEach(ConversionPreset.allCases) { Text($0.label).tag($0.rawValue) }
-                } label: {
-                    Label("Preset", systemImage: "film.stack")
-                }
-                .pickerStyle(.menu)
-                .frame(width: 190)
-                .help("Default preset for videos that don't have their own")
-            }
-            ToolbarItemGroup(placement: .primaryAction) {
-                ForEach(InspectorTab.allCases) { tab in
-                    Toggle(isOn: drawerBinding(tab)) {
-                        Label(tab.label, systemImage: tab.symbol)
-                    }
-                    .help("Show the \(tab.label) drawer")
-                }
-            }
-        }
-        .toolbarRole(.editor)
+        .background(Theme.ground.ignoresSafeArea())
+        .animation(.snappy(duration: 0.25), value: store.detailJobID)
         .sheet(item: $store.matchPickerJob) { job in
             if job.metadata.kind.usesPodcastDirectory {
                 PodcastPicker(job: job).environment(store)
@@ -261,23 +143,96 @@ struct ContentView: View {
         }
         .fileImporter(isPresented: $store.showImporter, allowedContentTypes: Self.importTypes,
                       allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result { store.add(urls: urls) }
+            if case .success(let urls) = result {
+                store.add(urls: urls)
+                if page == .add { page = .upNext }
+            }
         }
         .background {
             // A second importer for folders (one importer per view).
             Color.clear.fileImporter(isPresented: $store.showFolderImporter, allowedContentTypes: [.folder],
                                      allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { store.add(urls: urls) }
+                if case .success(let urls) = result {
+                    store.add(urls: urls)
+                    if page == .add { page = .upNext }
+                }
             }
         }
         .onAppear { AppAppearance.apply(appearance) }
         .onChange(of: appearance) { _, new in AppAppearance.apply(new) }
+        .onChange(of: store.jobs.count) { _, _ in
+            if store.detailJobID != nil && detailJob == nil { store.detailJobID = nil }
+        }
     }
 
-    private var subtitle: String {
-        let queued = store.queuedJobs.count
-        if store.isRunning { return store.isPaused ? "Paused · \(queued) waiting" : "Processing · \(queued) waiting" }
-        return "\(store.jobs.count) video\(store.jobs.count == 1 ? "" : "s") · \(queued) queued"
+    @ViewBuilder private var headerActions: some View {
+        switch page {
+        case .add:
+            Button { WatchFolderPicker.choose(store) } label: { Label("Watch folder", systemImage: "folder") }
+                .glassButton()
+        case .upNext:
+            if !store.upNextJobs.isEmpty {
+                TactileSearchField(text: $search)
+            }
+            Button { store.showImporter = true } label: { Label("Add", systemImage: "plus") }
+                .glassButton()
+        case .converting:
+            if store.isRunning {
+                Button {
+                    store.togglePause()
+                } label: {
+                    Label(store.isPaused ? "Resume" : "Pause", systemImage: store.isPaused ? "play.fill" : "pause.fill")
+                }
+                .buttonStyle(TactileButtonStyle(kind: .ink))
+                Button { store.stop() } label: { Label("Stop", systemImage: "stop.fill") }
+                    .glassButton()
+                    .help("Stop now. Stop After Current Video is in the Queue menu.")
+            }
+        case .finished:
+            Button("Clear Finished") { store.clearFinished() }
+                .glassButton()
+                .disabled(store.finishedJobs.isEmpty)
+        }
+    }
+
+    private var filterRow: some View {
+        let jobs = store.upNextJobs
+        let bytes = jobs.reduce(Int64(0)) { $0 + $1.fileBytes }
+        return HStack(spacing: 14) {
+            TactileSegmented(options: [(KindFilter.all, "All"), (.films, "Films"), (.shows, "TV Shows")], selection: $kind)
+            Spacer()
+            Text("\(jobs.count) video\(jobs.count == 1 ? "" : "s") · \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Theme.inkMuted)
+                .lineLimit(1)
+            Button(store.isRunning ? "QUEUE ALL" : "CONVERT ALL") {
+                store.queueAll()
+                store.start()
+            }
+            .buttonStyle(TactileButtonStyle(kind: .mango))
+            .controlSize(.large)
+            .disabled(!store.hasReadyJobs || !ffmpegFound)
+            .keyboardShortcut(.return, modifiers: .command)
+        }
+    }
+}
+
+/// Adds a folder to the watch list from the Add Files page.
+enum WatchFolderPicker {
+    @MainActor
+    static func choose(_ store: QueueStore) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a folder: new videos that appear in it are added automatically"
+        panel.prompt = "Watch Folder"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        var folders = AppSettings.watchFolders
+        if !folders.contains(url.path) { folders.append(url.path) }
+        AppSettings.watchFolders = folders
+        UserDefaults.standard.set(true, forKey: AppSettings.Key.watchEnabled)
+        store.restartWatching()
     }
 }
 

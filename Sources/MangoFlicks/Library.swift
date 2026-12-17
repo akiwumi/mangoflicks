@@ -66,6 +66,9 @@ struct LibrarySidebar: View {
     @Binding var page: LibraryPage
     @AppStorage(AppSettings.Key.preset) private var presetRaw = ConversionPreset.smart.rawValue
     @AppStorage(AppSettings.Key.watchEnabled) private var watchEnabled = false
+    @AppStorage(AppSettings.Key.addToTV) private var addToTV = true
+    @State private var showPresets = false
+    @AppStorage(AppSettings.Key.addToRemoteTV) private var addToRemoteTV = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -78,8 +81,8 @@ struct LibrarySidebar: View {
                 Text("MangoFlicks").font(.system(size: 17, weight: .bold))
             }
             .padding(.horizontal, 10)
-            .padding(.top, 6)
-            .padding(.bottom, 22)
+            .padding(.top, 34)      // under the window's traffic lights
+            .padding(.bottom, 24)
 
             heading("Library")
             ForEach(LibraryPage.allCases) { p in
@@ -95,15 +98,25 @@ struct LibrarySidebar: View {
                 }
             }
 
+            if addToTV || addToRemoteTV {
+                heading("Send to").padding(.top, 20)
+                if addToTV { place("tv", "TV App · This Mac") }
+                if addToRemoteTV, let folder = AppSettings.remoteTVFolder {
+                    place("display", QueueStore.volumeName(of: folder))
+                        .help(folder.path)
+                }
+            }
+
             Spacer(minLength: 16)
 
-            SettingsLink {
+            Button { showPresets.toggle() } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Preset").font(.system(size: 12, weight: .bold))
-                    Text((ConversionPreset(rawValue: presetRaw) ?? .smart).label)
+                    Text(presetName).font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.ink)
+                    Text(presetDetail)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Theme.inkMuted)
                         .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 11)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -111,17 +124,60 @@ struct LibrarySidebar: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Change the default preset in Settings")
+            .popover(isPresented: $showPresets, arrowEdge: .trailing) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Preset for new videos")
+                        .font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.inkMuted)
+                        .padding(.horizontal, 10).padding(.bottom, 4)
+                    ForEach(ConversionPreset.allCases) { p in
+                        Button {
+                            presetRaw = p.rawValue
+                            showPresets = false
+                        } label: {
+                            HStack {
+                                Text(p.label).font(.system(size: 13, weight: .semibold))
+                                Spacer()
+                                if p.rawValue == presetRaw {
+                                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.mangoText)
+                                }
+                            }
+                            .padding(.horizontal, 10).frame(height: 30)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Divider().padding(.vertical, 4)
+                    SettingsLink { Text("Encoding Settings…").font(.system(size: 13, weight: .semibold)) }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 10).padding(.bottom, 2)
+                }
+                .foregroundStyle(Theme.ink)
+                .padding(12)
+                .frame(width: 300)
+            }
+            .help("The preset for videos that don't have their own")
         }
         .foregroundStyle(Theme.ink)
         .padding(.horizontal, 12)
         .padding(.vertical, 14)
-        .frame(width: 220)
+        .frame(width: 232)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Theme.sidebar)
+        .background(Theme.sidebar.ignoresSafeArea())
         .overlay(alignment: .trailing) {
-            Rectangle().fill(Theme.shadowNear).frame(width: 1)
+            Rectangle().fill(Theme.shadowNear).frame(width: 1).ignoresSafeArea()
         }
+        .ignoresSafeArea(.container, edges: .top)
+    }
+
+    private var presetName: String {
+        let label = (ConversionPreset(rawValue: presetRaw) ?? .smart).label
+        return (label.components(separatedBy: " (").first ?? label) + " preset"
+    }
+
+    private var presetDetail: String {
+        let label = (ConversionPreset(rawValue: presetRaw) ?? .smart).label
+        guard let open = label.firstIndex(of: "("), let close = label.lastIndex(of: ")") else { return "Default for new videos" }
+        return String(label[label.index(after: open)..<close])
     }
 
     private func heading(_ text: String) -> some View {
@@ -230,7 +286,7 @@ struct AddFilesView: View {
                 HStack(spacing: 12) {
                     Button("CHOOSE FILES…") { store.showImporter = true }
                         .buttonStyle(TactileButtonStyle(kind: .mango))
-                    Button("Add a Folder…") { store.showFolderImporter = true }
+                    Button("Watch a folder") { WatchFolderPicker.choose(store) }
                         .buttonStyle(TactileButtonStyle(kind: .raised))
                 }
                 .controlSize(.large)
@@ -285,65 +341,39 @@ struct AddFilesView: View {
 struct ConvertingView: View {
     @Environment(QueueStore.self) private var store
     let isTargeted: Bool
+    let open: (ConversionJob) -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                if let job = store.currentJob {
-                    NowConvertingCard(job: job)
-                } else {
-                    idleCard
-                }
+        VStack(spacing: 16) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    if let job = store.currentJob {
+                        NowConvertingCard(job: job)
+                    } else {
+                        idleCard
+                    }
 
-                addMore
-
-                if !store.queuedJobs.isEmpty {
-                    Text("NEXT IN LINE")
-                        .font(.system(size: 11, weight: .bold)).tracking(0.8)
-                        .foregroundStyle(Theme.inkMuted)
-                        .padding(.top, 4)
-                    VStack(spacing: 10) {
-                        ForEach(Array(store.queuedJobs.enumerated()), id: \.element.id) { n, job in
-                            NextInLineRow(job: job, position: n + 1)
-                                .contextMenu { JobContextMenu(job: job) }
-                                .onTapGesture { store.click(job, modifiers: NSEvent.modifierFlags) }
+                    if !store.queuedJobs.isEmpty {
+                        Text("NEXT IN LINE")
+                            .font(.system(size: 11, weight: .bold)).tracking(0.8)
+                            .foregroundStyle(Theme.inkMuted)
+                            .padding(.bottom, -8)
+                        VStack(spacing: 10) {
+                            ForEach(Array(store.queuedJobs.enumerated()), id: \.element.id) { n, job in
+                                NextInLineRow(job: job, position: n + 1)
+                                    .contextMenu { JobContextMenu(job: job) }
+                                    .onTapGesture(count: 2) { open(job) }
+                                    .onTapGesture { store.click(job, modifiers: NSEvent.modifierFlags) }
+                            }
                         }
                     }
                 }
+                .padding(4)
+                .padding(.bottom, 12)
             }
-            .padding(4)
-            .padding(.bottom, 12)
+            .scrollContentBackground(.hidden)
+            addMore
         }
-        .scrollContentBackground(.hidden)
-    }
-
-    private var addMoreText: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: "plus")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Color(red: 0.07, green: 0.07, blue: 0.07))
-                .frame(width: 36, height: 36)
-                .mangoDome(Circle())
-            VStack(alignment: .leading, spacing: 2) {
-                Text(isTargeted ? "Let go to add them to the queue" : "Add more films while it converts")
-                    .font(.system(size: 14, weight: .bold))
-                Text(store.isRunning
-                     ? "Drop files here or choose them. They join the end of the queue and convert after the ones waiting."
-                     : "Drop files here or choose them. They'll be ready in Up Next.")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(Theme.inkMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private var addMoreButtons: some View {
-        HStack(spacing: 8) {
-            Button("Add Videos…") { store.showImporter = true }
-            Button("Add Folder…") { store.showFolderImporter = true }
-        }
-        .buttonStyle(TactileButtonStyle(kind: .raised))
-        .fixedSize()
     }
 
     private var idleCard: some View {
@@ -377,24 +407,27 @@ struct ConvertingView: View {
 
     /// Adding while the encoder runs: new videos go to the end of the queue.
     private var addMore: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 14) {
-                addMoreText.frame(minWidth: 300, alignment: .leading)
-                Spacer(minLength: 0)
-                addMoreButtons
-            }
-            VStack(alignment: .leading, spacing: 12) {
-                addMoreText
-                addMoreButtons
-            }
+        HStack(spacing: 14) {
+            Image(systemName: "plus")
+                .font(.system(size: 12, weight: .heavy))
+                .foregroundStyle(Color(red: 0.07, green: 0.07, blue: 0.07))
+                .frame(width: 26, height: 26)
+                .mangoDome(Circle())
+            Text(isTargeted ? "Let go to add them to the queue"
+                 : store.isRunning ? "Drop more films here: they join the end of the queue"
+                                   : "Drop more films here to add them")
+                .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.inkMuted).lineLimit(1)
+            Spacer(minLength: 8)
+            Button("Add Videos…") { store.showImporter = true }
+                .buttonStyle(TactileButtonStyle(kind: .raised))
+                .fixedSize()
         }
-        .foregroundStyle(Theme.ink)
-        .padding(.horizontal, 16).padding(.vertical, 14)
+        .padding(.horizontal, 16).padding(.vertical, 11)
         .recessed(cornerRadius: 18)
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [7]))
-                .foregroundStyle(isTargeted ? Theme.mango : Theme.inkMuted.opacity(0.25))
+                .foregroundStyle(isTargeted ? Theme.mango : .clear)
         )
     }
 }
@@ -516,15 +549,16 @@ struct NextInLineRow: View {
                 .shadow(color: Theme.shadowNear, radius: 3, y: 2)
             VStack(alignment: .leading, spacing: 2) {
                 Text(job.metadata.outputBaseName).font(.system(size: 13.5, weight: .bold)).lineLimit(1)
-                Text(job.mode == .convert ? job.effectivePreset.label : job.mode.label)
+                Text("#\(position) · " + [job.qualityBadge, ByteCountFormatter.string(fromByteCount: job.fileBytes, countStyle: .file)]
+                        .filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.inkMuted).lineLimit(1)
             }
             Spacer()
             if job.needsReview && !job.addedWhileRunning && AppSettings.holdUncertain {
-                Chip("Check match", attention: true)
+                Chip("Needs a look", attention: true)
+            } else {
+                Chip("Waiting")
             }
-            if job.addedWhileRunning { Chip("Added") }
-            Chip("#\(position)")
         }
         .foregroundStyle(Theme.ink)
         .padding(.vertical, 9).padding(.leading, 9).padding(.trailing, 14)

@@ -21,6 +21,8 @@ final class QueueStore {
     /// The queue is paused: the current encode is frozen and nothing new starts.
     var isPaused = false
     var showImporter = false
+    /// The video open on the Details screen, if any.
+    var detailJobID: ConversionJob.ID?
 
     var matchPickerJob: ConversionJob?
     var artworkBrowserJob: ConversionJob?
