@@ -2,26 +2,30 @@ import SwiftUI
 import ServiceManagement
 
 struct SettingsView: View {
+    @AppStorage("settingsTab") private var tab = "Workflow"
+
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             WorkflowSettings()
-                .tabItem { Label("Workflow", systemImage: "arrow.triangle.branch") }
+                .tabItem { Label("Workflow", systemImage: "arrow.triangle.branch") }.tag("Workflow")
             AppearanceSettings()
-                .tabItem { Label("Appearance", systemImage: "paintpalette") }
+                .tabItem { Label("Appearance", systemImage: "paintpalette") }.tag("Appearance")
+            OutputSettingsView()
+                .tabItem { Label("Output", systemImage: "tray.and.arrow.down") }.tag("Output")
             GeneralSettings()
-                .tabItem { Label("General", systemImage: "gearshape") }
+                .tabItem { Label("General", systemImage: "gearshape") }.tag("General")
             TVSettings()
-                .tabItem { Label("TV App", systemImage: "tv") }
+                .tabItem { Label("TV App", systemImage: "tv") }.tag("TV App")
             EncodingSettings()
-                .tabItem { Label("Encoding", systemImage: "film") }
+                .tabItem { Label("Encoding", systemImage: "film") }.tag("Encoding")
             MetadataSettings()
-                .tabItem { Label("Metadata", systemImage: "photo.on.rectangle") }
+                .tabItem { Label("Metadata", systemImage: "photo.on.rectangle") }.tag("Metadata")
             SubtitleSettings()
-                .tabItem { Label("Subtitles", systemImage: "captions.bubble") }
+                .tabItem { Label("Subtitles", systemImage: "captions.bubble") }.tag("Subtitles")
             RulesSettings()
-                .tabItem { Label("Rules", systemImage: "wand.and.stars") }
+                .tabItem { Label("Rules", systemImage: "wand.and.stars") }.tag("Rules")
             ToolsSettings()
-                .tabItem { Label("Tools", systemImage: "wrench.and.screwdriver") }
+                .tabItem { Label("Tools", systemImage: "wrench.and.screwdriver") }.tag("Tools")
         }
         .frame(width: 680, height: 580)
     }
@@ -174,16 +178,6 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Section("Converted files") {
-                FolderRow(title: "Save to", path: outputFolder) {
-                    if let p = chooseFolder(prompt: "Save Here", message: "Choose where converted videos are saved. Network drives work too.", start: outputFolder) {
-                        outputFolder = p
-                    }
-                }
-                Text("Any folder works, including a NAS or a shared folder on another Mac. Connect the share in Finder first (Go ▸ Connect to Server).")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-
             Section("Network drives") {
                 Toggle("Encode on this Mac, then copy to the network drive", isOn: $encodeLocally)
                 Text("Safer and faster than writing a large video across the network while encoding. Originals on network drives are read directly.")
@@ -251,28 +245,14 @@ private struct TVSettings: View {
 }
 
 private struct EncodingSettings: View {
-    @AppStorage(AppSettings.Key.preset) private var presetRaw = ConversionPreset.smart.rawValue
     @AppStorage(AppSettings.Key.useHardware) private var useHardware = true
-    @AppStorage(AppSettings.Key.customCodec) private var codec = VideoCodecChoice.hevc.rawValue
-    @AppStorage(AppSettings.Key.customMaxHeight) private var maxHeight = 0
-    @AppStorage(AppSettings.Key.customQuality) private var quality = VideoQuality.balanced.rawValue
-    @AppStorage(AppSettings.Key.customCopyCompatible) private var copyCompatible = true
-    @AppStorage(AppSettings.Key.customSurround) private var surround = true
-    @AppStorage(AppSettings.Key.customStereoBitrate) private var stereoBitrate = 192
-    @AppStorage(AppSettings.Key.customSubtitles) private var subtitles = true
-    @AppStorage(AppSettings.Key.customToneMap) private var toneMap = false
     @AppStorage(AppSettings.Key.deinterlace) private var deinterlace = DeinterlaceMode.automatic.rawValue
 
     var body: some View {
         Form {
-            Section("Preset") {
-                Picker("Default preset", selection: $presetRaw) {
-                    ForEach(ConversionPreset.allCases) { Text($0.label).tag($0.rawValue) }
-                }
-                Text(ConversionPreset(rawValue: presetRaw)?.explanation ?? "")
-                    .font(.caption).foregroundStyle(.secondary)
+            Section("Speed") {
                 Toggle("Use the Mac's hardware video encoder", isOn: $useHardware)
-                Text("Hardware encoding (VideoToolbox) is many times faster. Software encoding (x264/x265) gives slightly smaller files at the same quality but takes much longer.")
+                Text("Hardware encoding (VideoToolbox) is many times faster. Software encoding (x264/x265) gives slightly smaller files at the same quality but takes much longer. Presets are in Settings › Output.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -290,33 +270,6 @@ private struct EncodingSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
-            Section("Custom preset") {
-                Picker("Video codec", selection: $codec) {
-                    ForEach(VideoCodecChoice.allCases) { Text($0.label).tag($0.rawValue) }
-                }
-                Picker("Maximum resolution", selection: $maxHeight) {
-                    Text("Keep original").tag(0)
-                    Text("4K (2160p)").tag(2160)
-                    Text("1080p").tag(1080)
-                    Text("720p").tag(720)
-                    Text("480p").tag(480)
-                }
-                Picker("Quality", selection: $quality) {
-                    ForEach(VideoQuality.allCases) { Text($0.label).tag($0.rawValue) }
-                }
-                Toggle("Keep compatible video as-is instead of re-encoding", isOn: $copyCompatible)
-                Picker("Stereo AAC bitrate", selection: $stereoBitrate) {
-                    ForEach([128, 160, 192, 256, 320], id: \.self) { Text("\($0) kbit/s").tag($0) }
-                }
-                Toggle("Add a 5.1 surround track (AC3) when the source has one", isOn: $surround)
-                Toggle("Keep subtitles", isOn: $subtitles)
-                Toggle("Tone-map HDR to SDR", isOn: $toneMap)
-                Text(FFmpegCapabilities.hasFilter("zscale")
-                     ? "Turns HDR into a standard picture for older screens, instead of keeping HDR."
-                     : "Needs ffmpeg's zscale filter, which this ffmpeg doesn't have, so HDR is kept with a note.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            .disabled(presetRaw != ConversionPreset.custom.rawValue)
         }
         .formStyle(.grouped)
     }

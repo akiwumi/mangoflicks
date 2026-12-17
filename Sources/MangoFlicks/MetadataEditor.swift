@@ -494,12 +494,13 @@ struct OutputInspector: View {
     @AppStorage(AppSettings.Key.remoteTVFolder) private var remoteFolder = ""
     @AppStorage(AppSettings.Key.deinterlace) private var deinterlace = DeinterlaceMode.automatic.rawValue
     @AppStorage(RecentDestinations.key) private var recentRaw = ""
+    @AppStorage(DestinationStore.key + ".changed") private var destChanged = ""
 
     private var fileExtension: String { job.probe?.video == nil && job.probe != nil ? "m4a" : "m4v" }
 
     private var outputURL: URL {
         if case .done(let url) = job.status { return url }
-        return job.effectiveDestination.appendingPathComponent(job.metadata.outputBaseName + "." + fileExtension)
+        return job.effectiveFolder.appendingPathComponent(job.metadata.outputBaseName + "." + fileExtension)
     }
 
     var body: some View {
@@ -579,38 +580,61 @@ struct OutputInspector: View {
         }
     }
 
-    /// The destination menu: the default folder, folders used recently, and Choose….
+    /// The destination menu: the default for this kind, saved destinations, folders used recently, and Choose….
     private var destinationMenu: some View {
-        let recents = RecentDestinations.list(recentRaw).filter { $0.path != AppSettings.outputFolder.path }
-        return Picker("Destination", selection: Binding<String>(
-            get: { job.destinationOverride?.path ?? "" },
-            set: { value in
-                if value == "choose" { chooseFolder() }
-                else if value.isEmpty { job.destinationOverride = nil }
-                else {
-                    let url = URL(fileURLWithPath: value, isDirectory: true)
-                    job.destinationOverride = url
-                    RecentDestinations.add(url)
-                }
-            }
-        )) {
-            Label("\(AppSettings.outputFolder.lastPathComponent) (default)", systemImage: "folder").tag("")
-            if let custom = job.destinationOverride, !recents.contains(custom.standardizedFileURL) {
-                Label(custom.lastPathComponent, systemImage: "folder").tag(custom.path)
-            }
-            if !recents.isEmpty {
-                Section("Recent") {
-                    ForEach(recents, id: \.path) { url in
-                        Label(url.lastPathComponent, systemImage: VolumeInfo.isNetwork(url) ? "network" : "folder")
-                            .tag(url.path)
+        let _ = destChanged
+        let fallback = DestinationStore.defaultFolder(for: job.metadata.kind)
+        let saved = DestinationStore.all
+        let savedPaths = Set(saved.map { $0.url.standardizedFileURL.path })
+        let recents = RecentDestinations.list(recentRaw).filter {
+            $0.path != fallback.standardizedFileURL.path && !savedPaths.contains($0.path)
+        }
+        let defaultName = DestinationStore.name(for: fallback) ?? fallback.lastPathComponent
+        return VStack(alignment: .leading, spacing: 4) {
+            Picker("Destination", selection: Binding<String>(
+                get: { job.destinationOverride?.standardizedFileURL.path ?? "" },
+                set: { value in
+                    if value == "choose" { chooseFolder() }
+                    else if value.isEmpty { job.destinationOverride = nil }
+                    else {
+                        let url = URL(fileURLWithPath: value, isDirectory: true)
+                        job.destinationOverride = url
+                        RecentDestinations.add(url)
                     }
                 }
+            )) {
+                Label("\(defaultName) (default)", systemImage: "folder").tag("")
+                if !saved.isEmpty {
+                    Section("Saved") {
+                        ForEach(saved) { d in
+                            Label(d.name, systemImage: d.exists ? (VolumeInfo.isNetwork(d.url) ? "network" : "folder") : "exclamationmark.triangle")
+                                .tag(d.url.standardizedFileURL.path)
+                        }
+                    }
+                }
+                if let custom = job.destinationOverride?.standardizedFileURL,
+                   !recents.contains(custom), !savedPaths.contains(custom.path) {
+                    Label(custom.lastPathComponent, systemImage: "folder").tag(custom.path)
+                }
+                if !recents.isEmpty {
+                    Section("Recent") {
+                        ForEach(recents, id: \.path) { url in
+                            Label(url.lastPathComponent, systemImage: VolumeInfo.isNetwork(url) ? "network" : "folder")
+                                .tag(url.path)
+                        }
+                    }
+                }
+                Divider()
+                Text("Choose…").tag("choose")
             }
-            Divider()
-            Text("Choose…").tag("choose")
+            .labelsHidden()
+            .help(job.effectiveDestination.path)
+            if !VolumeInfo.isReachable(job.effectiveDestination) {
+                Label("This folder's drive isn't connected. Connect it, or choose another folder.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .labelsHidden()
-        .help(job.effectiveDestination.path)
     }
 
     private func hdrExplanation(_ hdr: HDRInfo) -> String {

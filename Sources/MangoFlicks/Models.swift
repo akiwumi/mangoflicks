@@ -104,7 +104,21 @@ struct VideoMetadata: Equatable, Codable {
     }
 
     /// The name MangoFlicks gives the file from its details.
-    var automaticBaseName: String {
+    var automaticBaseName: String { automaticPath.last ?? "Untitled" }
+
+    /// Folders the file name pattern puts the file in, inside the destination.
+    var outputSubfolders: [String] { Array(automaticPath.dropLast()) }
+
+    /// Films and TV follow the patterns in Settings › Output; the rest have fixed names.
+    private var automaticPath: [String] {
+        switch kind {
+        case .movie: return NamePattern.render(NamePattern.moviePattern, self)
+        case .tvShow: return NamePattern.render(NamePattern.tvPattern, self)
+        default: return [fixedBaseName]
+        }
+    }
+
+    private var fixedBaseName: String {
         switch kind {
         case .tvShow:
             // "Show S01E02": the show, the season and the episode only.
@@ -147,56 +161,75 @@ enum TVArtStyle: String, CaseIterable, Identifiable {
     }
 }
 
-enum ConversionPreset: String, CaseIterable, Identifiable {
-    case smart
-    case allDevices
-    case appleTV4K
-    case compact
-    case custom
+/// A preset: one of the five built in, or one the user made in Settings › Output (raw value "user:<id>").
+struct ConversionPreset: Hashable, Identifiable {
+    let rawValue: String
+    private init(raw: String) { rawValue = raw }
+
+    static let smart = ConversionPreset(raw: "smart")
+    static let allDevices = ConversionPreset(raw: "allDevices")
+    static let appleTV4K = ConversionPreset(raw: "appleTV4K")
+    static let compact = ConversionPreset(raw: "compact")
+    static let builtIns: [ConversionPreset] = [.smart, .allDevices, .appleTV4K, .compact]
+
+    /// The built-in presets, then the user's own.
+    static var allCases: [ConversionPreset] { builtIns + PresetStore.all.map { ConversionPreset(user: $0) } }
+
+    init(user: UserPreset) { rawValue = "user:" + user.id }
+
+    init?(rawValue: String) {
+        // The old single Custom preset became a user preset with the id "custom".
+        let raw = rawValue == "custom" ? "user:custom" : rawValue
+        if Self.builtIns.contains(where: { $0.rawValue == raw }) { self.rawValue = raw; return }
+        if raw.hasPrefix("user:"), PresetStore.find(String(raw.dropFirst(5))) != nil { self.rawValue = raw; return }
+        return nil
+    }
 
     var id: String { rawValue }
+    var isBuiltIn: Bool { !rawValue.hasPrefix("user:") }
+    var userPreset: UserPreset? { isBuiltIn ? nil : PresetStore.find(String(rawValue.dropFirst(5))) }
 
     var label: String {
-        switch self {
-        case .smart: return "Smart (fastest)"
-        case .allDevices: return "All Apple devices (H.264 1080p)"
-        case .appleTV4K: return "Apple TV 4K (HEVC, keeps 4K)"
-        case .compact: return "Small file (HEVC 720p)"
-        case .custom: return "Custom (set in Settings)"
+        switch rawValue {
+        case "smart": return "Smart (fastest)"
+        case "allDevices": return "All Apple devices (H.264 1080p)"
+        case "appleTV4K": return "Apple TV 4K (HEVC, keeps 4K)"
+        case "compact": return "Small file (HEVC 720p)"
+        default: return userPreset?.name ?? "Missing preset"
         }
     }
 
     var explanation: String {
-        switch self {
-        case .smart:
+        switch rawValue {
+        case "smart":
             return "Keeps H.264/HEVC video untouched (no quality loss, very fast) and only re-encodes video Apple devices can't play."
-        case .allDevices:
+        case "allDevices":
             return "H.264 up to 1080p. Plays on every iPhone, iPad, Mac and Apple TV, including older models."
-        case .appleTV4K:
+        case "appleTV4K":
             return "HEVC at the source resolution, including 4K and 10-bit. Best quality per GB for Apple TV 4K and recent devices."
-        case .compact:
+        case "compact":
             return "HEVC scaled down to 720p with stereo audio only. Good for iPhone and iPad storage."
-        case .custom:
-            return "Your own codec, resolution, quality and audio choices from Settings ▸ Encoding."
+        default:
+            return userPreset.map { $0.summary } ?? "This preset was deleted. The Smart preset is used instead."
         }
     }
 
     var profile: EncodingProfile {
-        switch self {
-        case .smart:
+        switch rawValue {
+        case "smart":
             return EncodingProfile(codec: .hevc, maxHeight: 0, quality: .balanced, copyCompatible: true,
                                    includeSurround: true, stereoBitrate: 192, keepSubtitles: true)
-        case .allDevices:
+        case "allDevices":
             return EncodingProfile(codec: .h264, maxHeight: 1080, quality: .balanced, copyCompatible: true,
                                    includeSurround: true, stereoBitrate: 192, keepSubtitles: true)
-        case .appleTV4K:
+        case "appleTV4K":
             return EncodingProfile(codec: .hevc, maxHeight: 0, quality: .high, copyCompatible: true,
                                    includeSurround: true, stereoBitrate: 256, keepSubtitles: true)
-        case .compact:
+        case "compact":
             return EncodingProfile(codec: .hevc, maxHeight: 720, quality: .small, copyCompatible: true,
                                    includeSurround: false, stereoBitrate: 128, keepSubtitles: true)
-        case .custom:
-            return AppSettings.customProfile
+        default:
+            return userPreset?.profile ?? ConversionPreset.smart.profile
         }
     }
 }
@@ -320,7 +353,11 @@ final class ConversionJob: Identifiable {
     }
 
     var effectivePreset: ConversionPreset { presetOverride ?? AppSettings.preset }
-    var effectiveDestination: URL { destinationOverride ?? AppSettings.outputFolder }
+    var effectiveDestination: URL { destinationOverride ?? DestinationStore.defaultFolder(for: metadata.kind) }
+    /// The destination plus any folders from the file name pattern.
+    var effectiveFolder: URL {
+        metadata.outputSubfolders.reduce(effectiveDestination) { $0.appendingPathComponent($1, isDirectory: true) }
+    }
     var effectiveDeinterlace: DeinterlaceMode { deinterlaceOverride ?? AppSettings.deinterlace }
     /// Whether the encode will deinterlace (only when the video is re-encoded).
     var shouldDeinterlace: Bool {
