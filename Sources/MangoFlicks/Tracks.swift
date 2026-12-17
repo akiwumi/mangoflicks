@@ -128,6 +128,25 @@ struct AudioChoice: Identifiable, Equatable, Codable {
     var include: Bool
     /// Add an AC3 5.1 surround track as well as the AAC stereo one.
     var surround: Bool
+    /// Volume change in dB; 0 leaves the sound as it is.
+    var gain: Double = 0
+
+    init(streamIndex: Int, codec: String, channels: Int, language: String, title: String, include: Bool, surround: Bool) {
+        self.streamIndex = streamIndex; self.codec = codec; self.channels = channels
+        self.language = language; self.title = title; self.include = include; self.surround = surround
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        streamIndex = try c.decode(Int.self, forKey: .streamIndex)
+        codec = try c.decode(String.self, forKey: .codec)
+        channels = try c.decode(Int.self, forKey: .channels)
+        language = try c.decode(String.self, forKey: .language)
+        title = try c.decode(String.self, forKey: .title)
+        include = try c.decode(Bool.self, forKey: .include)
+        surround = try c.decode(Bool.self, forKey: .surround)
+        gain = try c.decodeIfPresent(Double.self, forKey: .gain) ?? 0
+    }
 }
 
 struct ChapterMark: Identifiable, Equatable {

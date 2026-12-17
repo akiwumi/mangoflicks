@@ -245,7 +245,11 @@ enum ConversionPlanner {
             let langArgs: (Int) -> [String] = { i in
                 a.language == "und" ? [] : ["-metadata:s:a:\(i)", "language=\(a.language)"]
             }
-            let keepAsIs = job.mode == .tagOnly && ["aac", "ac3", "eac3", "alac", "mp3"].contains(a.codec)
+            let keepAsIs = job.mode == .tagOnly && a.gain == 0 && ["aac", "ac3", "eac3", "alac", "mp3"].contains(a.codec)
+            let volume: (Int) -> [String] = { i in
+                a.gain == 0 ? [] : ["-filter:a:\(i)", "volume=\(String(format: "%.1f", a.gain))dB"]
+            }
+            let gainNote = a.gain == 0 ? "" : String(format: ", volume %+.0f dB", a.gain)
             if keepAsIs {
                 outputs += ["-map", "0:\(a.streamIndex)", "-c:a:\(ai)", "copy",
                             "-disposition:a:\(ai)", n == 0 ? "default" : "0"] + langArgs(ai)
@@ -255,27 +259,27 @@ enum ConversionPlanner {
             }
 
             outputs += ["-map", "0:\(a.streamIndex)"]
-            if a.codec == "aac" && a.channels <= 2 {
+            if a.codec == "aac" && a.channels <= 2 && a.gain == 0 {
                 outputs += ["-c:a:\(ai)", "copy"]
             } else {
-                outputs += ["-c:a:\(ai)", "aac", "-b:a:\(ai)", stereoRate, "-ac:a:\(ai)", "2"]
+                outputs += ["-c:a:\(ai)", "aac", "-b:a:\(ai)", stereoRate, "-ac:a:\(ai)", "2"] + volume(ai)
             }
             outputs += ["-disposition:a:\(ai)", n == 0 ? "default" : "0"] + langArgs(ai)
             ai += 1
 
             if a.channels > 2 && a.surround {
                 outputs += ["-map", "0:\(a.streamIndex)"]
-                if a.codec == "ac3" || a.codec == "eac3" {
+                if (a.codec == "ac3" || a.codec == "eac3") && a.gain == 0 {
                     outputs += ["-c:a:\(ai)", "copy"]
                     summary.append("Audio \(n + 1)\(lang): AAC stereo + keep \(a.codec.uppercased()) \(a.channels)ch surround")
                 } else {
-                    outputs += ["-c:a:\(ai)", "ac3", "-b:a:\(ai)", "640k", "-ac:a:\(ai)", "6"]
-                    summary.append("Audio \(n + 1)\(lang): AAC stereo + \(a.codec.uppercased()) → AC3 5.1 surround")
+                    outputs += ["-c:a:\(ai)", "ac3", "-b:a:\(ai)", "640k", "-ac:a:\(ai)", "6"] + volume(ai)
+                    summary.append("Audio \(n + 1)\(lang): AAC stereo + \(a.codec.uppercased()) → AC3 5.1 surround\(gainNote)")
                 }
                 outputs += ["-disposition:a:\(ai)", "0"] + langArgs(ai)
                 ai += 1
             } else {
-                summary.append("Audio \(n + 1)\(lang): AAC stereo \(stereoRate)")
+                summary.append("Audio \(n + 1)\(lang): AAC stereo \(stereoRate)\(gainNote)")
             }
         }
         if chosenAudio.isEmpty && !job.audio.isEmpty { summary.append("Audio: none selected") }

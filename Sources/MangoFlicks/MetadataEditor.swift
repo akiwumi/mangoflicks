@@ -707,6 +707,25 @@ struct TracksInspector: View {
                             }
                         }
                         .padding(.leading, 20)
+                        HStack(spacing: 8) {
+                            Image(systemName: "speaker.wave.2").foregroundStyle(.secondary)
+                            Slider(value: $track.gain, in: -12...12, step: 1)
+                            Text(track.gain == 0 ? "As is" : String(format: "%+.0f dB", track.gain))
+                                .font(.caption).monospacedDigit().frame(width: 44, alignment: .trailing)
+                        }
+                        .padding(.leading, 20)
+                        .help("Make this track louder or quieter. Any change re-encodes the sound.")
+                        if track.id != job.audio.first(where: \.include)?.id {
+                            Button("Play This Track First") {
+                                if let i = job.audio.firstIndex(where: { $0.id == track.id }) {
+                                    let t = job.audio.remove(at: i)
+                                    job.audio.insert(t, at: 0)
+                                }
+                            }
+                            .buttonStyle(.link).font(.caption)
+                            .padding(.leading, 20)
+                            .help("The first track is the one the TV app plays unless you pick another")
+                        }
                     }
                 }
                 if track.id != job.audio.last?.id { Divider() }
@@ -937,6 +956,15 @@ struct ChaptersInspector: View {
                     Button("Make a Chapter Every \(mins) Minutes") { generate(every: Double(mins) * 60) }
                 }
                 Divider()
+                Button("Import Chapters…") { importChapters() }
+                Button("Export Chapters…") { ChapterFile.export(job.chapters, name: job.metadata.outputBaseName) }
+                    .disabled(job.chapters.isEmpty)
+                Button("Number All Titles") {
+                    for i in job.chapters.indices { job.chapters[i].title = "Chapter \(i + 1)" }
+                    job.chaptersEdited = true
+                }
+                .disabled(job.chapters.isEmpty)
+                Divider()
                 Button("Remove All Chapters", role: .destructive) {
                     job.chapters = []
                     job.chaptersEdited = true
@@ -971,6 +999,18 @@ struct ChaptersInspector: View {
             .controlSize(.small)
             .glassButton()
         }
+    }
+
+    private func importChapters() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.plainText, .text]
+        panel.message = "Choose a chapter list: one “0:05:00 Title” per line, or an OGM chapters file"
+        guard panel.runModal() == .OK, let url = panel.url,
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+        let marks = ChapterFile.parse(text)
+        guard !marks.isEmpty else { return }
+        job.chapters = marks.filter { duration <= 0 || $0.start < duration }
+        job.chaptersEdited = true
     }
 
     private func add() {
@@ -1371,5 +1411,48 @@ struct StarRating: View {
             }
         }
         .font(.system(size: 14))
+    }
+}
+
+/// Chapter lists as text: "0:05:00 Title" lines, or the OGM CHAPTER01= / CHAPTER01NAME= format.
+enum ChapterFile {
+    static func seconds(_ t: String) -> Double? {
+        let parts = t.split(separator: ":").map { Double($0.replacingOccurrences(of: ",", with: ".")) }
+        guard !parts.isEmpty, parts.allSatisfy({ $0 != nil }) else { return nil }
+        return parts.compactMap { $0 }.reduce(0) { $0 * 60 + $1 }
+    }
+
+    static func parse(_ text: String) -> [ChapterMark] {
+        let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        // OGM: CHAPTER01=00:00:00.000 then CHAPTER01NAME=Title
+        if lines.contains(where: { $0.uppercased().hasPrefix("CHAPTER") && $0.contains("=") }) {
+            var times: [String: Double] = [:], names: [String: String] = [:]
+            for line in lines {
+                let kv = line.split(separator: "=", maxSplits: 1).map(String.init)
+                guard kv.count == 2 else { continue }
+                let key = kv[0].uppercased()
+                if key.hasSuffix("NAME") { names[String(key.dropLast(4))] = kv[1] }
+                else if let t = seconds(kv[1]) { times[key] = t }
+            }
+            return times.keys.sorted().map { k in ChapterMark(start: times[k]!, title: names[k] ?? "") }
+                .sorted { $0.start < $1.start }
+        }
+        var marks: [ChapterMark] = []
+        for line in lines {
+            let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
+            guard let t = seconds(parts[0]) else { continue }
+            let title = parts.count > 1 ? parts[1].trimmingCharacters(in: CharacterSet(charactersIn: " -\t")) : ""
+            marks.append(ChapterMark(start: t, title: title.isEmpty ? "Chapter \(marks.count + 1)" : title))
+        }
+        return marks.sorted { $0.start < $1.start }
+    }
+
+    static func export(_ marks: [ChapterMark], name: String) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = name + " chapters.txt"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let text = marks.map { "\($0.timecode) \($0.title)" }.joined(separator: "\n") + "\n"
+        try? text.write(to: url, atomically: true, encoding: .utf8)
     }
 }

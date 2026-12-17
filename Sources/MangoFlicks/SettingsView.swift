@@ -393,6 +393,13 @@ private struct MetadataSettings: View {
 private struct ToolsSettings: View {
     @AppStorage(AppSettings.Key.ffmpegFolder) private var ffmpegFolder = ""
     @State private var refresh = 0
+    @State private var cacheSize = ToolsSettings.size(of: Thumbnailer.cacheFolder)
+
+    static func size(of folder: URL) -> String {
+        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey])?.allObjects as? [URL] ?? []
+        let bytes = files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
 
     var body: some View {
         Group {
@@ -416,6 +423,18 @@ private struct ToolsSettings: View {
                 Text("Nothing to install: the downloaded app carries its own ffmpeg, ffprobe and AtomicParsley. Homebrew copies are only used by builds made without them.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            Section("Cache") {
+                HStack {
+                    Text("Video frames for the grid: \(cacheSize)")
+                    Spacer()
+                    Button("Clear Cache") {
+                        try? FileManager.default.removeItem(at: Thumbnailer.cacheFolder)
+                        cacheSize = Self.size(of: Thumbnailer.cacheFolder)
+                    }
+                }
+                Text("Frames are made again when they're needed.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .onChange(of: ffmpegFolder) { refresh += 1 }

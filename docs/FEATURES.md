@@ -147,3 +147,15 @@ Version 0.6.0. Everything below is built into the app, including the tools it ne
 - **Built-in tools.** ffmpeg 9.1, ffprobe and AtomicParsley come inside the app, built from source as static programs.
   Homebrew or a folder you choose are only used by builds made without them.
 - **Acknowledgements** in the MangoFlicks menu list every bundled component and its licence.
+
+## Panels, output setup and rules (iFlicks review)
+
+- **Details column in five panels:** Output, Info, People, Tracks and Chapters, picked from icons at the top or with ⌘⌥1 to ⌘⌥5. The poster shows on Info only. Sorting and Advanced tags open from **All Tags…** at the bottom of Info.
+- **Settings in seven tabs:** General, Output, Lookup, Subtitles, Watch Folders, Rules and Advanced.
+- **Output:** saved destinations with names, used first in every video's Destination menu; default folders for films and for TV; file name patterns built from tokens such as {Title}, {Year}, {Show} and {S00E00}, where a / makes folders; presets you can create, duplicate, edit, import and export.
+- **Lookup:** a TMDb key is built into the app at build time (from `MANGOFLICKS_TMDB_KEY` or a git-ignored `.tmdb-key` file). A key typed in Settings wins. Also the ratings country and adult titles.
+- **Watch folders:** each folder can have its own destination and preset.
+- **Menus:** Controls (Start, Pause, Stop, Next and Previous Video) and Video (look up again or on one source, choose match, load or merge details from the file name or the file's tags, run rules again, show in Finder or the TV app).
+- **Rules:** run when a video is added or after its details are looked up. Conditions include file size, bit rate, width, height, codec and track counts. Actions set any common tag, the file name, preset or folder, remove surround audio or subtitles, keep one language, or use the description as tagline. Text takes {tokens} and a text function.
+- **Tracks:** per-track volume (±12 dB) and Play This Track First. **Chapters:** import and export chapter lists (plain or OGM), number all titles.
+- **Advanced:** Clear Cache for the grid's video frames.
