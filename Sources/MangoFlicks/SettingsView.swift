@@ -82,7 +82,7 @@ private struct WorkflowSettings: View {
                 Toggle("Start encoding automatically (skip the queue)", isOn: $autoStart)
                 Toggle("Wait for me when a match is uncertain", isOn: $holdUncertain)
                     .disabled(!autoStart)
-                Text("Off (the default): videos are matched and wait in To Convert. Select some and press Convert, or press Convert All. On: each video goes straight into the queue and encoding starts by itself, but uncertain matches are marked “Check the match” and wait for you.")
+                Text("Off (the default): videos are matched and wait in To Convert. Select some and press Convert, or press Start. On: each video goes straight into the queue and encoding starts by itself, but uncertain matches are marked “Check the match” and wait for you.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

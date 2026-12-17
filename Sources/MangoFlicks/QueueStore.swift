@@ -21,6 +21,10 @@ final class QueueStore {
     /// The queue is paused: the current encode is frozen and nothing new starts.
     var isPaused = false
     var showImporter = false
+    /// Select mode: tiles show checkboxes and a click adds or removes a film.
+    var selectMode = false
+    /// The films the grid shows right now, so ⌘A selects what you can see.
+    var visibleIDs: [ConversionJob.ID] = []
     /// The video open on the Details screen, if any.
     var detailJobID: ConversionJob.ID?
 

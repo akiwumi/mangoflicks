@@ -63,9 +63,11 @@ extension ConversionJob {
             if metadata.ownArtworkURL != nil { return ("Ready · your poster", Theme.success) }
             if metadata.posterURL == nil { return ("Needs a poster", Theme.mangoText) }
             return ("Ready", Theme.inkMuted)
-        case .readingSubtitles(let p), .converting(let p), .copying(let p):
-            return ("Converting · \(Int(p * 100))%", Theme.mangoText)
-        case .tagging, .importing: return ("Finishing…", Theme.mangoText)
+        case .readingSubtitles(let p): return ("Reading subtitles · \(Int(p * 100))%", Theme.mangoText)
+        case .converting(let p): return ("Converting · \(Int(p * 100))%", Theme.mangoText)
+        case .tagging: return ("Tagging and checking…", Theme.mangoText)
+        case .copying(let p): return ("Saving · \(Int(p * 100))%", Theme.mangoText)
+        case .importing: return ("Adding to the TV app…", Theme.mangoText)
         case .done: return ("Done", Theme.success)
         case .failed: return ("Failed", .red)
         case .cancelled: return ("Cancelled", Theme.inkMuted)
@@ -168,8 +170,25 @@ struct PosterTile: View {
         VStack(alignment: .leading, spacing: 7) {
             PosterImage(job: job)
                 .overlay(alignment: .bottom) {
-                    if case .converting(let p) = job.status {
-                        ProgressView(value: p).progressViewStyle(.linear).tint(Theme.mango).padding(8)
+                    if job.status.isActive {
+                        Group {
+                            if let p = job.status.progress {
+                                ProgressView(value: p)
+                            } else {
+                                ProgressView()
+                            }
+                        }
+                        .progressViewStyle(.linear).tint(Theme.mango).padding(8)
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    if store.selectMode {
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 22, weight: .medium))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(selected ? Color.white : Color.white, selected ? Theme.mango : Color.black.opacity(0.35))
+                            .shadow(radius: 2)
+                            .padding(8)
                     }
                 }
                 .padding(3)
@@ -188,6 +207,12 @@ struct PosterTile: View {
                     .font(.system(size: 12))
                     .foregroundStyle(status.color)
                     .lineLimit(1)
+                if let next = job.nextStep {
+                    Text(next)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(.horizontal, 3)
         }
@@ -244,6 +269,11 @@ struct PosterGrid: View {
             .background(Theme.ground)
             .onTapGesture { store.select([]) }
             .onDeleteCommand { store.removeSelected() }
+            .onExitCommand { store.selectMode = false }
+            .onChange(of: jobs.map(\.id), initial: true) { _, ids in store.visibleIDs = ids }
+            .safeAreaInset(edge: .bottom) {
+                if store.selectMode { SelectionBar() }
+            }
         }
     }
 }
@@ -292,7 +322,7 @@ struct EmptySection: View {
     private var detail: String {
         if searching { return "No video matches your search." }
         switch section {
-        case .converting: return "Select videos and press Convert, or press Convert All to convert everything that's ready."
+        case .converting: return "Select videos and press Convert, or press Start to convert everything that's ready."
         case .done: return "Converted videos show up here, ready in the TV app."
         default: return "MKV, AVI, MP4, MOV and more. MangoFlicks reads the title, season and episode, and finds the poster."
         }
@@ -309,7 +339,7 @@ struct ActivityBox: View {
         if store.isRunning || !store.queuedJobs.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(store.isPaused ? "Paused" : (store.currentJob != nil ? "Converting" : "Waiting"))
+                    Text(store.isPaused ? "Paused" : (store.currentJob?.stepName ?? "Waiting"))
                         .font(.system(size: 12, weight: .semibold))
                     Spacer()
                     if let job = store.currentJob, let p = job.status.progress {
@@ -318,7 +348,17 @@ struct ActivityBox: View {
                 }
                 if let job = store.currentJob {
                     Text(job.tileTitle).font(.system(size: 12)).foregroundStyle(Theme.inkMuted).lineLimit(1)
-                    ProgressView(value: job.status.progress ?? 0).progressViewStyle(.linear).tint(Theme.mango)
+                    Group {
+                        if let p = job.status.progress { ProgressView(value: p) } else { ProgressView() }
+                    }
+                    .progressViewStyle(.linear).tint(Theme.mango)
+                    if !job.speed.isEmpty, job.status.progress != nil {
+                        Text(job.speed).font(.system(size: 11)).foregroundStyle(Theme.inkMuted).monospacedDigit()
+                    }
+                    if let next = job.nextStep {
+                        Text(next).font(.system(size: 11)).foregroundStyle(Theme.inkMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 let waiting = store.queuedJobs.count
                 Text(waiting > 0 ? "\(waiting) waiting. Drop more films any time." : "Drop more films any time. They join the queue.")
@@ -549,5 +589,106 @@ enum PosterDrop {
             return true
         }
         return false
+    }
+}
+
+
+// MARK: - Steps after converting
+
+extension ConversionJob {
+    /// The folder or drive the finished file is saved to, for "Saving to …".
+    var saveName: String {
+        copyTarget.isEmpty ? effectiveFolder.lastPathComponent : copyTarget
+    }
+
+    /// The step the video is on, in words.
+    var stepName: String? {
+        switch status {
+        case .readingSubtitles: return "Reading subtitles"
+        case .converting: return "Converting"
+        case .tagging: return "Tagging and checking"
+        case .copying: return "Saving to \(saveName)"
+        case .importing: return "Adding to the TV app"
+        default: return nil
+        }
+    }
+
+    /// What happens after the current step, so nobody wonders what's going on.
+    var nextStep: String? {
+        let tv = addToTV || addToRemoteTV
+        switch status {
+        case .readingSubtitles: return "Next: converting"
+        case .converting: return "Next: tagging and checking the file"
+        case .tagging: return "Next: saving to \(saveName)"
+        case .copying: return tv ? "Next: adding to the TV app" : "Next: done"
+        case .importing: return "Next: done"
+        default: return nil
+        }
+    }
+}
+
+// MARK: - Select mode
+
+/// The bar under the grid in select mode: what's picked, and what to do with it.
+struct SelectionBar: View {
+    @Environment(QueueStore.self) private var store
+    @AppStorage("showInspector") private var showInspector = true
+
+    private var picked: [ConversionJob] { store.orderedJobs.filter { store.selectedIDs.contains($0.id) } }
+
+    var body: some View {
+        let picked = picked
+        let count = picked.count
+        VStack(alignment: .leading, spacing: 8) {
+            Text(count == 0 ? "Click films to select them" : "\(count) selected")
+                .font(.system(size: 13, weight: .semibold))
+            FlowRow(spacing: 8) {
+                Button("Select All") { store.selectAll() }.fixedSize()
+                Button("Select None") { store.select([]) }.disabled(count == 0).fixedSize()
+                Button("Look Up") {
+                    for job in picked where !job.status.isActive { Task { await store.lookup(job) } }
+                }
+                .disabled(count == 0).fixedSize()
+                .help("Look up details for the selected films")
+                Button("Edit Together") { showInspector = true }
+                    .disabled(count == 0).fixedSize()
+                    .help("Open the details panel to change the selected films together: preset, destination, kind, genre and more")
+                Button("Convert") {
+                    store.enqueue(picked)
+                    store.start(manual: false)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!picked.contains { $0.status == .ready }).fixedSize()
+                .help("Convert the selected films")
+                Button("Done") { store.selectMode = false }
+                    .keyboardShortcut(.cancelAction).fixedSize()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .controlSize(.regular)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+}
+
+// MARK: - ⌘A
+
+/// ⌘A selects every film in the grid when no text field is being edited.
+enum SelectAllKey {
+    private static var monitor: Any?
+
+    @MainActor static func install(_ store: QueueStore) {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+                  event.charactersIgnoringModifiers?.lowercased() == "a",
+                  let window = NSApp.keyWindow,
+                  window.identifier?.rawValue.hasPrefix("main") == true,
+                  !(window.firstResponder is NSText) else { return event }
+            store.selectAll()
+            return nil
+        }
     }
 }

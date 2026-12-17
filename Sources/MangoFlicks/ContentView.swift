@@ -118,13 +118,26 @@ struct ContentView: View {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button { store.showImporter = true } label: { Label("Add Videos", systemImage: "plus") }
                         .help("Add videos (⌘O)")
-                    Button {
-                        store.queueAll()
-                        store.start()
-                    } label: { Text("Convert All") }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!store.hasReadyJobs || !ffmpegFound)
-                    .help("Convert every video that's ready (⌘↩)")
+                    Toggle(isOn: Binding(get: { store.selectMode }, set: { store.selectMode = $0 })) {
+                        Label("Select", systemImage: "checkmark.circle").labelStyle(.titleAndIcon)
+                    }
+                    .help("Select films to convert, look up or edit together (⌘A selects all)")
+                    if store.isRunning {
+                        Button { store.togglePause() } label: {
+                            Label(store.isPaused ? "Resume" : "Pause", systemImage: store.isPaused ? "play.fill" : "pause.fill")
+                                .labelStyle(.titleAndIcon)
+                        }
+                        .help(store.isPaused ? "Carry on converting" : "Pause converting")
+                        Button { store.stop() } label: { Label("Stop", systemImage: "stop.fill") }
+                            .help("Stop converting (⌘.)")
+                    } else {
+                        Button { store.start() } label: {
+                            Label("Start", systemImage: "play.fill").labelStyle(.titleAndIcon)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled((!store.hasReadyJobs && store.queuedJobs.isEmpty) || !ffmpegFound)
+                        .help("Start converting every video that's ready (⌘↩)")
+                    }
                     SettingsLink { Label("Settings", systemImage: "gearshape") }
                         .help("Settings (⌘,)")
                     Button { showInspector.toggle() } label: { Label("Details", systemImage: "sidebar.right") }
@@ -167,7 +180,7 @@ struct ContentView: View {
                 if case .success(let urls) = result { store.add(urls: urls) }
             }
         }
-        .onAppear { AppAppearance.apply(appearance); keepSelectionVisible() }
+        .onAppear { AppAppearance.apply(appearance); keepSelectionVisible(); SelectAllKey.install(store) }
         .onChange(of: appearance) { _, new in AppAppearance.apply(new) }
         .onChange(of: sectionRaw) { _, _ in keepSelectionVisible() }
     }

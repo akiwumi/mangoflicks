@@ -88,7 +88,7 @@ extension QueueStore {
 
     /// Selection from the grid: a click selects one card, ⌘-click adds or removes one, ⇧-click selects a run.
     func click(_ job: ConversionJob, modifiers: NSEvent.ModifierFlags) {
-        if modifiers.contains(.command) {
+        if modifiers.contains(.command) || selectMode {
             var ids = selectedIDs
             if ids.contains(job.id) { ids.remove(job.id) } else { ids.insert(job.id) }
             selectedIDs = ids
@@ -105,7 +105,7 @@ extension QueueStore {
 
     /// Selects every video, to edit or move them together.
     func selectAll() {
-        let all = Set(jobs.map(\.id))
+        let all = visibleIDs.isEmpty ? Set(jobs.map(\.id)) : Set(visibleIDs)
         selectedIDs = all
         if selection == nil || !all.contains(selection!) { selection = orderedJobs.first?.id }
         selectedIDs = all

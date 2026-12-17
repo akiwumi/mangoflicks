@@ -159,3 +159,10 @@ Version 0.7.0. Everything below is built into the app, including the tools it ne
 - **Rules:** run when a video is added or after its details are looked up. Conditions include file size, bit rate, width, height, codec and track counts. Actions set any common tag, the file name, preset or folder, remove surround audio or subtitles, keep one language, or use the description as tagline. Text takes {tokens} and a text function.
 - **Tracks:** per-track volume (±12 dB) and Play This Track First. **Chapters:** import and export chapter lists (plain or OGM), number all titles.
 - **Advanced:** Clear Cache for the grid's video frames.
+
+## Start, select and progress
+
+- **Start** in the toolbar converts everything that's ready. While converting it becomes **Pause** or **Resume**, with **Stop** beside it.
+- **⌘A** selects every film in the grid (text fields keep their own ⌘A).
+- **Select** in the toolbar puts a checkbox on every poster. Click films to pick them, then Look Up, Edit Together (in the details panel), Convert, or Select All and Select None from the bar at the bottom. Esc or Done leaves select mode.
+- After converting, each poster and the sidebar's activity box say which step is running (tagging and checking, saving to the folder or drive, adding to the TV app), with a progress bar, the copy speed and time left while saving, and what comes next.

@@ -417,7 +417,7 @@ final class ConversionJob: Identifiable {
 extension ConversionJob {
     /// "Copying to SmoothFly… 42% · 9.6 MB/s · 3 min left"
     func copyLabel(_ fraction: Double) -> String {
-        let place = copyTarget.isEmpty ? "Optimizing" : "Copying to \(copyTarget)…"
+        let place = "Saving to \(saveName)…"
         let percent = "\(Int(fraction * 100))%"
         return speed.isEmpty ? "\(place) \(percent)" : "\(place) \(percent) · \(speed)"
     }

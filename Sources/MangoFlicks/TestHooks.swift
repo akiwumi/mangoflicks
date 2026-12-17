@@ -52,6 +52,18 @@ enum TestHooks {
                 try? await Task.sleep(for: .seconds(1))
                 snap(dir.appendingPathComponent("3-after-lookup.png"))
             }
+            if d.bool(forKey: "snapshotSteps") {
+                let list = store.orderedJobs
+                if list.count >= 4 {
+                    list[1].status = .tagging
+                    list[2].status = .copying(0.42); list[2].speed = "38 MB/s · 1 min left"
+                    list[3].status = .converting(0.7)
+                }
+                store.selectMode = true
+                store.select(Set(list.prefix(2).map(\.id)))
+                try? await Task.sleep(for: .seconds(1.5))
+                snap(dir.appendingPathComponent("steps.png"))
+            }
             if d.bool(forKey: "snapshotAll") {
                 await snapshotAll(store: store, dir: dir)
             }

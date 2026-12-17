@@ -36,15 +36,15 @@ enum JobPhase: Int, CaseIterable {
         switch self {
         case .converting: return "Converting"
         case .tagging: return "Tagging"
-        case .optimizing: return "Optimizing"
-        case .importing: return "Importing"
+        case .optimizing: return "Saving"
+        case .importing: return "TV App"
         }
     }
     var symbol: String {
         switch self {
         case .converting: return "film"
         case .tagging: return "tag"
-        case .optimizing: return "bolt"
+        case .optimizing: return "square.and.arrow.down"
         case .importing: return "tv"
         }
     }
