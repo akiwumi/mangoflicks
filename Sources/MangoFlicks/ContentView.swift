@@ -782,12 +782,11 @@ struct JobContextMenu: View {
             }
             Divider()
         }
-        Button("Choose Match…") { store.matchPickerJob = job }
+        VideoDetailsCommands(job: job)
         Button("Browse Artwork…") { store.artworkBrowserJob = job }
         Button("Search Subtitles…") { store.subtitleSearchJob = job }
         Button("Create Subtitles with AI…") { store.aiSubtitlesJob = job }
         Button("Study Subtitles…") { store.studySubtitlesJob = job }
-        Button("Look Up Metadata Again") { Task { await store.lookup(job) } }
         if job.needsReview && job.status == .ready {
             Button("Match Looks Right") { store.confirm(job) }
         }
@@ -801,6 +800,7 @@ struct JobContextMenu: View {
         }
         Divider()
         Button("Show Original in Finder") { NSWorkspace.shared.activateFileViewerSelecting([job.sourceURL]) }
+        if job.isFinishedSuccessfully { Button("Show in TV App") { store.showInTV(job) } }
         Button("Remove from List") {
             if store.selectedIDs.contains(job.id) { store.removeSelected() } else { store.remove([job.id]) }
         }

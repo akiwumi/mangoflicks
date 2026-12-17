@@ -37,6 +37,8 @@ final class QueueStore {
     @ObservationIgnored private var stopRequested = false
     /// Show chosen for a parsed show name (TMDb or TheTVDB), so every episode of a show uses the same match.
     @ObservationIgnored private var showMatches: [String: MatchMemory.Entry] = [:]
+    /// Set while the Video menu asks for one lookup source.
+    @ObservationIgnored private var forcedSource: MetadataSource?
     @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored private var lastSizes: [String: Int] = [:]
     @ObservationIgnored var saveTask: Task<Void, Never>?
@@ -287,7 +289,7 @@ final class QueueStore {
         defer { job.isLookingUp = false }
 
         // A match you confirmed or picked before for this kind of file name.
-        if let saved = MatchMemory.lookup(job.sourceURL, kind: job.metadata.kind),
+        if forcedSource == nil, let saved = MatchMemory.lookup(job.sourceURL, kind: job.metadata.kind),
            let m = try? await applyMatch(saved, to: job.metadata) {
             job.metadata = m
             job.candidates = []
@@ -318,7 +320,14 @@ final class QueueStore {
         }
     }
 
-    private func isAvailable(_ source: MetadataSource) -> Bool {
+    /// Looks a TV episode up on one source only, from the Video menu.
+    func lookup(_ job: ConversionJob, on source: MetadataSource) async {
+        forcedSource = source
+        defer { forcedSource = nil }
+        await lookup(job)
+    }
+
+    func isAvailable(_ source: MetadataSource) -> Bool {
         source == .tmdb ? !AppSettings.tmdbKey.isEmpty : !AppSettings.tvdbKey.isEmpty
     }
 
@@ -336,7 +345,8 @@ final class QueueStore {
     private func lookupTV(_ job: ConversionJob) async {
         let original = showKey(job.metadata)
         let known = showMatches[original]
-        let order: [MetadataSource] = (AppSettings.tvShowSource == .tvdbFirst ? [.tvdb, .tmdb] : [.tmdb, .tvdb])
+        let order: [MetadataSource] = (forcedSource.map { [$0] }
+            ?? (AppSettings.tvShowSource == .tvdbFirst ? [.tvdb, .tmdb] : [.tmdb, .tvdb]))
             .filter(isAvailable)
         var best: (match: TMDbMatch, source: MetadataSource)?
         var lastError: Error?

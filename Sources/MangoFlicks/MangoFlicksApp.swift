@@ -114,8 +114,8 @@ struct MangoFlicksApp: App {
                     .keyboardShortcut("0", modifiers: .command)
                 Divider()
             }
-            CommandMenu("Queue") {
-                Button("Start Queue") { store.start() }
+            CommandMenu("Controls") {
+                Button(store.isRunning ? "Converting…" : "Start") { store.start() }
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(store.isRunning || !store.hasReadyJobs)
                 Button(store.isPaused ? "Resume" : "Pause") { store.togglePause() }
@@ -127,19 +127,43 @@ struct MangoFlicksApp: App {
                     .keyboardShortcut(".", modifiers: .command)
                     .disabled(!store.isRunning)
                 Divider()
-                Button("Add Selected to Queue") {
-                    if let job = store.selectedJob { store.enqueue([job]) }
+                Button("Next Video") { store.selectAdjacent(1, in: store.jobs) }
+                    .keyboardShortcut("]", modifiers: .command)
+                    .disabled(store.jobs.isEmpty)
+                Button("Previous Video") { store.selectAdjacent(-1, in: store.jobs) }
+                    .keyboardShortcut("[", modifiers: .command)
+                    .disabled(store.jobs.isEmpty)
+            }
+            CommandMenu("Video") {
+                let job = store.selectedJob
+                VideoDetailsCommands(job: job)
+                    .environment(store)
+                Divider()
+                Button("Add to Queue") { if let job { store.enqueue([job]) } }
+                    .keyboardShortcut("e", modifiers: .command)
+                    .disabled(job == nil || job?.queued == true)
+                Button("Remove from Queue") { if let job { store.dequeue([job]) } }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
+                    .disabled(job?.queued != true)
+                Divider()
+                Button("Show Original in Finder") { if let job { NSWorkspace.shared.activateFileViewerSelecting([job.sourceURL]) } }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .disabled(job == nil)
+                Button("Show Converted File in Finder") {
+                    if let job, case .done(let url) = job.status { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 }
-                .keyboardShortcut("e", modifiers: .command)
-                .disabled(store.selectedJob == nil)
-                Button("Remove Selected from Queue") {
-                    if let job = store.selectedJob { store.dequeue([job]) }
-                }
-                .disabled(store.selectedJob == nil)
-                Button("Queue All Ready Videos") { store.queueAll() }
-                Button("Remove Selected from List") { store.removeSelected() }
+                .disabled(!(job?.isFinishedSuccessfully ?? false))
+                Button("Show in TV App") { if let job { store.showInTV(job) } }
+                    .disabled(!(job?.isFinishedSuccessfully ?? false))
+                Divider()
+                Button("Remove from List") { store.removeSelected() }
                     .keyboardShortcut(.delete, modifiers: .command)
                     .disabled(store.selectedIDs.isEmpty)
+            }
+            CommandMenu("Queue") {
+                Button("Queue All Ready Videos") { store.queueAll() }
+                Button("Look Up Details for All") { store.lookupAll() }
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
                 Divider()
                 Button("Select All Videos") { store.selectAll() }
                     .keyboardShortcut("a", modifiers: [.command, .option])
@@ -157,14 +181,6 @@ struct MangoFlicksApp: App {
                 Button("Move to Bottom") { store.move(store.movingIDs(for: nil), .bottom) }
                     .keyboardShortcut(.downArrow, modifiers: [.command, .option, .shift])
                     .disabled(store.selectedIDs.isEmpty)
-                Divider()
-                Button("Choose Match for Selected…") {
-                    store.matchPickerJob = store.selectedJob
-                }
-                .keyboardShortcut("m", modifiers: [.command, .shift])
-                .disabled(store.selectedJob == nil)
-                Button("Look Up Metadata for All") { store.lookupAll() }
-                    .keyboardShortcut("l", modifiers: [.command, .shift])
                 Divider()
                 Button("Clear Finished") { store.clearFinished() }
                     .keyboardShortcut("k", modifiers: [.command, .shift])
