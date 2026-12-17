@@ -98,7 +98,7 @@ The full list is in [docs/FEATURES.md](docs/FEATURES.md). In short:
 ## How it compares
 
 <p align="center">
-  <img src="docs/screenshots/comparison.png" alt="Feature comparison of MangoFlicks, iFlicks 3, Subler, HandBrake and Permute 3" width="800">
+  <img src="docs/screenshots/comparison.png" alt="Feature comparison of MangoFlicks, iFlicks 3, Subler, HandBrake and Permute 3" width="100%">
 </p>
 
 <details>
