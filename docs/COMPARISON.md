@@ -15,6 +15,7 @@ Legend: ✅ yes · ◐ partly · — no · ? not stated in the app's official li
 | Queue with manual start, pause, reorder | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Film & TV metadata lookup | ✅ TMDb + TheTVDB | ✅ TMDb + TheTVDB | ✅ TMDb, TheTVDB, iTunes | — | — |
 | Artwork choice incl. wide TV art | ✅ | ✅ | ◐ | — | — |
+| Edit many videos at once | ✅ | ? | ◐ | — | — |
 | Home video, podcast, education kinds | ✅ | ? | ◐ manual | — | — |
 | If/then rules | ✅ | ✅ (Plus) | — | — | — |
 | Lossless H.264/HEVC passthrough | ✅ | ✅ | ✅ remux | — | ? |
@@ -41,7 +42,7 @@ Legend: ✅ yes · ◐ partly · — no · ? not stated in the app's official li
 | Single app, no extra installs | ✅ ffmpeg built in | ✅ | ✅ | ✅ | ✅ |
 | Price | Free | Subscription ($9.49/yr Basic, $18.49/yr Plus) or $34.99 for 3.x | Free, open source | Free, open source | $19.99 (or Setapp) |
 
-Compared on 17 December 2026: MangoFlicks 0.4.1 against each app's official listing (iFlicks 3.10, Subler 1.9.1,
+Compared on 17 December 2026: MangoFlicks 0.4.2 against each app's official listing (iFlicks 3.10, Subler 1.9.1,
 HandBrake 1.11.2, Permute 3.11.9). "?" means the listing doesn't mention it; the feature may still exist. Prices may change.
 
 Sources: [iFlicks](https://apps.apple.com/us/app/iflicks/id408937559) ·

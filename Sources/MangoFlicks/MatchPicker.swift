@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Search TMDb (or TheTVDB for TV) and pick the right film or show for a video.
+/// Search TMDb (or TheTVDB for TV) and pick the right film or show for a video. Results fill in as you type.
+/// Opened for one of several selected videos, the choice applies to all of them (each episode keeps its own
+/// season and episode number).
 struct MatchPicker: View {
     @Environment(QueueStore.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -14,12 +16,24 @@ struct MatchPicker: View {
     @State private var selected: TMDbCandidate.ID?
     @State private var isSearching = false
     @State private var message: String?
+    @State private var season = 1
+    @State private var episode = 1
+    @State private var searchCount = 0
+
+    /// Every video the choice applies to: the whole selection when this video is part of it.
+    private var targets: [ConversionJob] {
+        store.selectedIDs.contains(job.id) && store.selectedIDs.count > 1 ? store.selectedJobs : [job]
+    }
+
+    private struct SearchKey: Equatable {
+        let query: String, year: String, kind: MediaKind, source: MetadataSource
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Choose the right match")
+            Text(targets.count > 1 ? "Choose the match for \(targets.count) videos" : "Choose the right match")
                 .font(.title2.bold())
-            Text(job.sourceURL.lastPathComponent)
+            Text(targets.count > 1 ? targets.map(\.sourceURL.lastPathComponent).joined(separator: ", ") : job.sourceURL.lastPathComponent)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -32,20 +46,34 @@ struct MatchPicker: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .frame(width: 170)
-                TextField(kind == .tvShow ? "Show name" : "Film title", text: $query)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { Task { await search() } }
+                HStack(spacing: 4) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField(kind == .tvShow ? "Show name" : "Film title", text: $query)
+                        .textFieldStyle(.plain)
+                        .onSubmit { apply() }
+                    if isSearching { ProgressView().controlSize(.mini) }
+                }
+                .padding(.horizontal, 7).padding(.vertical, 4)
+                .background(.background, in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
                 TextField("Year", text: $year)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 70)
-                    .onSubmit { Task { await search() } }
-                Button("Search") { Task { await search() } }
+                    .onSubmit { apply() }
             }
             if kind == .tvShow {
                 HStack {
-                    Text("Season \(job.metadata.season), episode \(job.metadata.episode). Change these in the details panel if they're wrong.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if targets.count > 1 {
+                        Text("Each episode is looked up by its own season and episode number.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text("Season").font(.callout)
+                        IntField(placeholder: "1", value: season) { season = $0 }
+                            .textFieldStyle(.roundedBorder).frame(width: 52)
+                        Text("Episode").font(.callout)
+                        IntField(placeholder: "1", value: episode) { episode = $0 }
+                            .textFieldStyle(.roundedBorder).frame(width: 52)
+                    }
                     Spacer()
                     if !AppSettings.tvdbKey.isEmpty && !AppSettings.tmdbKey.isEmpty {
                         Picker("Source", selection: $source) {
@@ -64,9 +92,13 @@ struct MatchPicker: View {
                         .tag(candidate.id)
                 }
                 .listStyle(.inset(alternatesRowBackgrounds: true))
-                if isSearching {
+                .contextMenu(forSelectionType: TMDbCandidate.ID.self, menu: { _ in EmptyView() }) { ids in
+                    // Double-click a result to use it.
+                    if let id = ids.first { selected = id; apply() }
+                }
+                if isSearching && results.isEmpty {
                     ProgressView()
-                } else if results.isEmpty {
+                } else if results.isEmpty && !query.trimmingCharacters(in: .whitespaces).isEmpty {
                     Text(message ?? "No results. Try a shorter title or remove the year.")
                         .foregroundStyle(.secondary)
                 }
@@ -77,36 +109,47 @@ struct MatchPicker: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Text("Your choice is remembered for files with this name.")
+                Text("Return or double-click uses the selected result. Your choice is remembered for files with this name.")
                     .font(.caption).foregroundStyle(.secondary)
-                Button("Use This Match") {
-                    guard let pick = results.first(where: { $0.id == selected }) else { return }
-                    Task { await store.choose(pick, for: job) }
-                    dismiss()
-                }
+                Button("Use This Match") { apply() }
                 .keyboardShortcut(.defaultAction)
                 .disabled(selected == nil)
             }
         }
         .padding(20)
         .frame(width: 640, height: 560)
-        .task {
+        .onAppear {
             kind = job.metadata.kind == .tvShow ? .tvShow : .movie
             source = sourceForKind(kind, preferred: job.matchSource)
             query = kind == .tvShow ? job.metadata.showName : job.metadata.title
             year = kind == .tvShow ? "" : job.metadata.year
+            season = job.metadata.season
+            episode = job.metadata.episode
             if !job.candidates.isEmpty, job.candidates.first?.kind == kind, job.candidates.first?.source == source {
                 results = job.candidates
                 selected = results.first?.id
-            } else {
-                await search()
             }
         }
-        .onChange(of: kind) {
-            source = sourceForKind(kind, preferred: source)
-            Task { await search() }
+        // Searches as you type, a moment after the last key press.
+        .task(id: SearchKey(query: query, year: year, kind: kind, source: source)) {
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            await search()
         }
-        .onChange(of: source) { Task { await search() } }
+        .onChange(of: kind) { source = sourceForKind(kind, preferred: source) }
+    }
+
+    private func apply() {
+        guard let pick = results.first(where: { $0.id == selected }) else { return }
+        let jobs = targets
+        if jobs.count == 1, pick.kind == .tvShow {
+            job.metadata.season = season
+            job.metadata.episode = episode
+        }
+        Task {
+            for j in jobs { await store.choose(pick, for: j) }
+        }
+        dismiss()
     }
 
     /// Films only come from TMDb; TV uses the source from Settings unless only one key is set.
@@ -118,17 +161,26 @@ struct MatchPicker: View {
     }
 
     private func search() async {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { results = []; return }
+        searchCount += 1
+        let mine = searchCount
         isSearching = true
         message = nil
-        defer { isSearching = false }
+        defer { if mine == searchCount { isSearching = false } }
         do {
+            let found: [TMDbCandidate]
             if kind == .tvShow && source == .tvdb {
-                results = try await TVDBClient(key: AppSettings.tvdbKey).search(query, year: year)
+                found = try await TVDBClient(key: AppSettings.tvdbKey).search(text, year: year)
             } else {
-                results = try await TMDbClient(key: AppSettings.tmdbKey).search(query, kind: kind, year: year)
+                found = try await TMDbClient(key: AppSettings.tmdbKey).search(text, kind: kind, year: year)
             }
-            selected = results.first?.id
+            // A slower, older search mustn't replace newer results.
+            guard mine == searchCount else { return }
+            results = found
+            if !found.contains(where: { $0.id == selected }) { selected = found.first?.id }
         } catch {
+            guard mine == searchCount else { return }
             results = []
             message = error.localizedDescription
         }

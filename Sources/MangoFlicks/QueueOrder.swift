@@ -103,6 +103,14 @@ extension QueueStore {
         }
     }
 
+    /// Selects every video, to edit or move them together.
+    func selectAll() {
+        let all = Set(jobs.map(\.id))
+        selectedIDs = all
+        if selection == nil || !all.contains(selection!) { selection = orderedJobs.first?.id }
+        selectedIDs = all
+    }
+
     /// Can `job` take part in a move?
     func canMove(_ job: ConversionJob) -> Bool { !job.status.isActive && jobs.count > 1 }
 

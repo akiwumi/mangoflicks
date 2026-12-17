@@ -123,6 +123,10 @@ struct MangoFlicksApp: App {
                 .disabled(store.selectedJob == nil)
                 Button("Queue All Ready Videos") { store.queueAll() }
                 Divider()
+                Button("Select All Videos") { store.selectAll() }
+                    .keyboardShortcut("a", modifiers: [.command, .option])
+                    .disabled(store.jobs.isEmpty)
+                Divider()
                 Button("Move to Top") { store.move(store.movingIDs(for: nil), .top) }
                     .keyboardShortcut(.upArrow, modifiers: [.command, .option, .shift])
                     .disabled(store.selectedIDs.isEmpty)

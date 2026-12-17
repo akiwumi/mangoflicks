@@ -50,6 +50,8 @@ The full list is in [docs/FEATURES.md](docs/FEATURES.md). In short:
 - Recognises films and episodes from the file name (`Film.Name.2019.1080p…`, `Show.S02E05…`, `Show 2x05`) and the folder name
 - Looks up TMDb, with TheTVDB as a second source for TV shows, and remembers the matches you correct
 - Fills in title, year, genre, plot, cast, director, show, season, episode, network and guest stars, all editable
+- A search button beside the title opens a search window that fills with results as you type
+- Select several videos and edit them all at once: genre, show, season, artwork, preset, tracks and more
 - Home videos, podcasts and education series as their own kinds, and if/then rules that set tags automatically
 
 **Artwork**
@@ -114,6 +116,7 @@ Legend: ✅ yes · ◐ partly · — no · ? not stated in the app's official li
 | Queue with manual start, pause, reorder | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Film & TV metadata lookup | ✅ TMDb + TheTVDB | ✅ TMDb + TheTVDB | ✅ TMDb, TheTVDB, iTunes | — | — |
 | Artwork choice incl. wide TV art | ✅ | ✅ | ◐ | — | — |
+| Edit many videos at once | ✅ | ? | ◐ | — | — |
 | Home video, podcast, education kinds | ✅ | ? | ◐ manual | — | — |
 | If/then rules | ✅ | ✅ (Plus) | — | — | — |
 | Lossless H.264/HEVC passthrough | ✅ | ✅ | ✅ remux | — | ? |
@@ -142,7 +145,7 @@ Legend: ✅ yes · ◐ partly · — no · ? not stated in the app's official li
 
 </details>
 
-Compared on 17 December 2026: MangoFlicks 0.4.1 against each app's official listing (iFlicks 3.10, Subler 1.9.1,
+Compared on 17 December 2026: MangoFlicks 0.4.2 against each app's official listing (iFlicks 3.10, Subler 1.9.1,
 HandBrake 1.11.2, Permute 3.11.9). "?" means the listing doesn't mention it; the feature may still exist. Prices may change.
 
 Sources: [iFlicks](https://apps.apple.com/us/app/iflicks/id408937559) ·

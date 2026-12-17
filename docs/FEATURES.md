@@ -1,6 +1,6 @@
 # MangoFlicks features
 
-Version 0.4.1. Everything below is built into the app, including the tools it needs: nothing else has to be installed.
+Version 0.4.2. Everything below is built into the app, including the tools it needs: nothing else has to be installed.
 
 ## Matching and metadata
 
@@ -16,6 +16,16 @@ Version 0.4.1. Everything below is built into the app, including the tools it ne
   education series are looked up in Apple's podcast directory.
 - **If/then rules** that set tags automatically, for example a genre or a kind for everything from one folder.
 - **Everything is editable** in the Metadata drawer, and the file name it will be saved as is shown as you type.
+  Season and episode numbers are typed in directly.
+- **Title search.** The magnifying glass beside a title or show name (or ⌘F) opens a search window that is already
+  searching for what you typed, and updates the results with posters, year and plot as you type. For TV you set the
+  season and episode there too. Return or a double-click uses the result.
+- **Edit many videos at once.** Select several videos (⌘-click, ⇧-click or Queue ▸ Select All Videos, ⌥⌘A) and every
+  drawer edits them together: kind, show, season, year, genre, cast, artwork, processing mode, preset, deinterlacing,
+  destination, the TV app and Trash options, audio and subtitle choices, and chapters. Values that differ show
+  "Mixed" and are left alone unless you change them. Episodes can be numbered in queue order from any number, a show
+  picked in the search window applies to every selected episode by its own season and episode, and ⌘Z undoes a change
+  for all of them in one step.
 
 ## Artwork
 

@@ -23,7 +23,23 @@ struct InspectorDrawer: View {
             .padding(.top, 16)
             .padding(.bottom, 10)
 
-            if let job = store.selectedJob {
+            if store.isMultiSelection {
+                let jobs = store.selectedJobs
+                ScrollView {
+                    VStack(spacing: 12) {
+                        BatchHeader(count: jobs.count)
+                        switch tab {
+                        case .metadata: BatchMetadataInspector(jobs: jobs)
+                        case .output: BatchOutputInspector(jobs: jobs)
+                        case .tracks: BatchTracksInspector(jobs: jobs)
+                        case .chapters: BatchChaptersInspector(jobs: jobs)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 14)
+                }
+                .scrollContentBackground(.hidden)
+            } else if let job = store.selectedJob {
                 ScrollView {
                     VStack(spacing: 12) {
                         switch tab {
@@ -105,25 +121,45 @@ struct MetadataInspector: View {
             }
             switch job.metadata.kind {
             case .tvShow:
-                FieldRow("Show") { TextField("Show", text: $job.metadata.showName) }
+                FieldRow("Show") {
+                    HStack(spacing: 6) {
+                        TextField("Show", text: $job.metadata.showName)
+                        SearchButton(job: job, shortcut: true)
+                    }
+                }
                 FieldRow("Season") {
-                    Stepper(value: $job.metadata.season, in: 0...999) { Text("\(job.metadata.season)").monospacedDigit() }
+                    IntField(placeholder: "Season", value: job.metadata.season) { job.metadata.season = $0 }
                 }
                 FieldRow("Episode") {
-                    Stepper(value: $job.metadata.episode, in: 0...9999) { Text("\(job.metadata.episode)").monospacedDigit() }
+                    IntField(placeholder: "Episode", value: job.metadata.episode) { job.metadata.episode = $0 }
                 }
-                FieldRow("Episode title") { TextField("Title", text: $job.metadata.title) }
+                FieldRow("Episode title") {
+                    HStack(spacing: 6) {
+                        TextField("Title", text: $job.metadata.title)
+                        SearchButton(job: job, shortcut: false)
+                    }
+                }
                 FieldRow("Network") { TextField("Network", text: $job.metadata.network) }
             case .podcast, .education:
                 let edu = job.metadata.kind == .education
-                FieldRow(edu ? "Course" : "Podcast") { TextField(edu ? "Course" : "Podcast", text: $job.metadata.showName) }
+                FieldRow(edu ? "Course" : "Podcast") {
+                    HStack(spacing: 6) {
+                        TextField(edu ? "Course" : "Podcast", text: $job.metadata.showName)
+                        SearchButton(job: job, shortcut: true)
+                    }
+                }
                 FieldRow(edu ? "Lesson" : "Episode") {
-                    Stepper(value: $job.metadata.episode, in: 0...99999) { Text("\(job.metadata.episode)").monospacedDigit() }
+                    IntField(placeholder: "Number", value: job.metadata.episode) { job.metadata.episode = $0 }
                 }
                 FieldRow("Title") { TextField("Title", text: $job.metadata.title) }
                 FieldRow(edu ? "Teacher" : "Author") { TextField("Author", text: $job.metadata.network) }
             case .movie:
-                FieldRow("Title") { TextField("Title", text: $job.metadata.title) }
+                FieldRow("Title") {
+                    HStack(spacing: 6) {
+                        TextField("Title", text: $job.metadata.title)
+                        SearchButton(job: job, shortcut: true)
+                    }
+                }
             case .homeVideo:
                 FieldRow("Title") { TextField("e.g. Summer in Lisbon", text: $job.metadata.title) }
             }
@@ -156,6 +192,20 @@ struct MetadataInspector: View {
                 ForEach(job.notes, id: \.self) { Label($0, systemImage: "info.circle").font(.caption) }
             }
         }
+    }
+}
+
+/// The magnifying glass beside a title: opens the search window, which starts searching for what's typed.
+struct SearchButton: View {
+    @Environment(QueueStore.self) private var store
+    let job: ConversionJob
+    let shortcut: Bool
+
+    var body: some View {
+        let button = Button { store.matchPickerJob = job } label: { Image(systemName: "magnifyingglass") }
+            .buttonStyle(.borderless)
+            .help("Search for this title (⌘F)")
+        if shortcut { button.keyboardShortcut("f") } else { button }
     }
 }
 

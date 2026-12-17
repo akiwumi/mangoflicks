@@ -111,6 +111,10 @@ Status key: ✅ built · 🔧 in progress · ⬜ to do
   multi-selection, running video stays put, order saved in queue.json
 - ⬜ Drag-to-reorder tried by hand (the background test tool can't start a macOS drag; the menu moves were checked in the app)
 - ⬜ Universal (Intel) build of the app and the tools
+- ✅ 0.4.2 (2026-12-17): editing several selected videos at once in every drawer, with "Mixed" values, numbering
+  episodes in queue order and one-step undo; Queue ▸ Select All Videos; season and episode typed as numbers; a search
+  button beside the title and show (⌘F) that opens a search window with live results, season and episode fields for
+  TV, double-click to use, and one show applied to every selected episode.
 
 ## Phase 2: Metadata and artwork ✅ (needs real-world testing)
 **Goal:** every film and episode shows the right title, poster and details in the TV app.
