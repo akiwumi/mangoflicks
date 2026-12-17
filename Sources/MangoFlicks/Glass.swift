@@ -65,7 +65,7 @@ struct GlassSection<Content: View>: View {
 
     @AppStorage private var collapsed: Bool
     /// Long, rarely used sections start closed.
-    private static var startsClosed: Set<String> { ["Sorting", "Advanced"] }
+    private static var startsClosed: Set<String> { [] }
 
     init(_ title: String, @ViewBuilder content: () -> Content) {
         self.title = title

@@ -44,6 +44,7 @@ struct MangoFlicksApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var store: QueueStore
     @AppStorage("flatSection") private var flatSection = FlatSection.toConvert.rawValue
+    @AppStorage("inspectorTab") private var inspectorTab = InspectorTab.metadata.rawValue
     @AppStorage("showInspector") private var showInspector = true
     @AppStorage(PosterSize.key) private var posterSize = PosterSize.standard
     @AppStorage(AppSettings.Key.showMenuBar) private var showMenuBar = true
@@ -98,6 +99,10 @@ struct MangoFlicksApp: App {
                 Divider()
                 Button(showInspector ? "Hide Details" : "Show Details") { showInspector.toggle() }
                     .keyboardShortcut("i", modifiers: .command)
+                ForEach(Array(InspectorTab.allCases.enumerated()), id: \.element) { n, tab in
+                    Button("Show \(tab.label)") { inspectorTab = tab.rawValue; showInspector = true }
+                        .keyboardShortcut(KeyEquivalent(Character(String(n + 1))), modifiers: [.command, .option])
+                }
                 Divider()
                 Button("Bigger Posters") { posterSize = PosterSize.bigger(posterSize) }
                     .keyboardShortcut("+", modifiers: .command)

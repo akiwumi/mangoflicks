@@ -351,15 +351,11 @@ struct FlatInspector: View {
             if store.isMultiSelection || store.selectedJob != nil {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        if let job = store.selectedJob, !store.isMultiSelection {
+                        InspectorTabStrip(selection: $tabRaw)
+                        if let job = store.selectedJob, !store.isMultiSelection, currentTab == .metadata {
                             PosterEditor(job: job)
                             Divider()
                         }
-                        Picker("Show", selection: $tabRaw) {
-                            ForEach(InspectorTab.allCases) { Text($0.shortLabel).tag($0.rawValue) }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
                         content
                     }
                     .padding(.horizontal, 22)
@@ -388,20 +384,26 @@ struct FlatInspector: View {
         }
     }
 
+    private var currentTab: InspectorTab { InspectorTab(rawValue: tabRaw) ?? .metadata }
+
     @ViewBuilder private var content: some View {
-        let tab = InspectorTab(rawValue: tabRaw) ?? .metadata
+        let tab = currentTab
         if store.isMultiSelection {
             let jobs = store.selectedJobs
             BatchHeader(count: jobs.count)
             switch tab {
             case .metadata: BatchMetadataInspector(jobs: jobs)
+            case .people:
+                Text("Select one video to edit its cast and crew.")
+                    .font(.callout).foregroundStyle(.secondary)
             case .output: BatchOutputInspector(jobs: jobs)
             case .tracks: BatchTracksInspector(jobs: jobs)
             case .chapters: BatchChaptersInspector(jobs: jobs)
             }
         } else if let job = store.selectedJob {
             switch tab {
-            case .metadata: MetadataInspector(job: job, showArtwork: false)
+            case .metadata: MetadataInspector(job: job, showArtwork: false, part: .info)
+            case .people: MetadataInspector(job: job, showArtwork: false, part: .people)
             case .output: OutputInspector(job: job)
             case .tracks: TracksInspector(job: job)
             case .chapters: ChaptersInspector(job: job)
@@ -431,6 +433,36 @@ struct FlatInspector: View {
         default:
             Button { store.cancel(job) } label: { Text("Cancel This Video").frame(maxWidth: .infinity) }
                 .controlSize(.large)
+        }
+    }
+}
+
+/// The five panels of the details column, as icons with a caption, like the inspector tabs in Xcode and Pages.
+struct InspectorTabStrip: View {
+    @Binding var selection: String
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(InspectorTab.allCases) { tab in
+                let on = tab.rawValue == selection
+                Button { selection = tab.rawValue } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: tab.symbol).font(.system(size: 15))
+                            .symbolVariant(on ? .fill : .none)
+                            .frame(height: 18)
+                        Text(tab.label).font(.system(size: 10)).lineLimit(1).fixedSize()
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 5)
+                    .foregroundStyle(on ? Color.accentColor : Theme.inkMuted)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(on ? Color.accentColor.opacity(0.12) : .clear))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(tab.help)
+                .accessibilityLabel(tab.label)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
         }
     }
 }

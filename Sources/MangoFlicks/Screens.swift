@@ -507,14 +507,15 @@ struct DetailsInspector: View {
                         let jobs = store.selectedJobs
                         BatchHeader(count: jobs.count)
                         switch tab {
-                        case .metadata: BatchMetadataInspector(jobs: jobs)
+                        case .metadata, .people: BatchMetadataInspector(jobs: jobs)
                         case .output: BatchOutputInspector(jobs: jobs)
                         case .tracks: BatchTracksInspector(jobs: jobs)
                         case .chapters: BatchChaptersInspector(jobs: jobs)
                         }
                     } else if let job = store.selectedJob {
                         switch tab {
-                        case .metadata: MetadataInspector(job: job, showArtwork: false)
+                        case .metadata: MetadataInspector(job: job, showArtwork: false, part: .info)
+                        case .people: MetadataInspector(job: job, showArtwork: false, part: .people)
                         case .output: OutputInspector(job: job)
                         case .tracks: TracksInspector(job: job)
                         case .chapters: ChaptersInspector(job: job)
@@ -572,8 +573,9 @@ struct DetailsInspector: View {
 extension InspectorTab {
     var shortLabel: String {
         switch self {
-        case .metadata: return "Details"
-        case .output: return "Settings"
+        case .metadata: return "Info"
+        case .output: return "Output"
+        case .people: return "People"
         case .tracks: return "Tracks"
         case .chapters: return "Chapters"
         }

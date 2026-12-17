@@ -3,22 +3,34 @@ import UniformTypeIdentifiers
 
 /// The tool drawers on the right, opened from the toolbar like the Format and Document drawers in Pages.
 enum InspectorTab: String, CaseIterable, Identifiable {
-    case output, metadata, tracks, chapters
+    // The raw value "metadata" is kept for Info so the saved choice carries over.
+    case output, metadata, people, tracks, chapters
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .output: return "Settings"
-        case .metadata: return "Metadata"
+        case .output: return "Output"
+        case .metadata: return "Info"
+        case .people: return "People"
         case .tracks: return "Tracks"
         case .chapters: return "Chapters"
         }
     }
     var symbol: String {
         switch self {
-        case .output: return "slider.horizontal.3"
-        case .metadata: return "tag"
+        case .output: return "tray.and.arrow.down"
+        case .metadata: return "info.circle"
+        case .people: return "person.2"
         case .tracks: return "list.bullet.rectangle"
         case .chapters: return "bookmark"
+        }
+    }
+    var help: String {
+        switch self {
+        case .output: return "Preset, destination, file name and what happens after converting"
+        case .metadata: return "Poster, title, dates, ratings and description"
+        case .people: return "Cast, crew and studio"
+        case .tracks: return "Audio and subtitle tracks"
+        case .chapters: return "Chapter markers"
         }
     }
 }
@@ -121,7 +133,7 @@ struct ContentView: View {
             }
             .inspector(isPresented: $showInspector) {
                 FlatInspector()
-                    .inspectorColumnWidth(min: 280, ideal: 310, max: 380)
+                    .inspectorColumnWidth(min: 300, ideal: 330, max: 400)
             }
         }
         .tint(Theme.mango)

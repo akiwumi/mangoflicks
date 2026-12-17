@@ -29,7 +29,7 @@ struct InspectorDrawer: View {
                     VStack(spacing: 12) {
                         BatchHeader(count: jobs.count)
                         switch tab {
-                        case .metadata: BatchMetadataInspector(jobs: jobs)
+                        case .metadata, .people: BatchMetadataInspector(jobs: jobs)
                         case .output: BatchOutputInspector(jobs: jobs)
                         case .tracks: BatchTracksInspector(jobs: jobs)
                         case .chapters: BatchChaptersInspector(jobs: jobs)
@@ -43,7 +43,8 @@ struct InspectorDrawer: View {
                 ScrollView {
                     VStack(spacing: 12) {
                         switch tab {
-                        case .metadata: MetadataInspector(job: job)
+                        case .metadata: MetadataInspector(job: job, part: .info)
+                        case .people: MetadataInspector(job: job, part: .people)
                         case .output: OutputInspector(job: job)
                         case .tracks: TracksInspector(job: job)
                         case .chapters: ChaptersInspector(job: job)
@@ -71,14 +72,53 @@ struct MetadataInspector: View {
     @Environment(\.flatSections) private var flat
     @Bindable var job: ConversionJob
     var showArtwork = true
+    /// Which panel this is: Info (the main details), People (cast and crew), or everything for the old drawers.
+    var part: MetadataPart = .all
+    @State private var showAllTags = false
 
     private func extra(_ key: ExtraTag) -> Binding<String> {
         Binding(get: { job.metadata[extra: key] }, set: { job.metadata[extra: key] = $0 })
     }
 
-    var body: some View {
-        if showArtwork { ArtworkWell(job: job) }
+    private var hasPeople: Bool { job.metadata.kind == .movie || job.metadata.kind == .tvShow }
 
+    var body: some View {
+        if part != .people { infoSections }
+        if part != .info { peopleSections }
+        if part == .all { ExtraTagsSections(job: job) }
+        if part == .info {
+            Button { showAllTags = true } label: {
+                Label("All Tags…", systemImage: "tag").frame(maxWidth: .infinity)
+            }
+            .controlSize(.large)
+            .help("Sorting, disc and track numbers, IDs, copyright and Finder tags")
+            .sheet(isPresented: $showAllTags) { AllTagsSheet(job: job) }
+        }
+    }
+
+    @ViewBuilder private var peopleSections: some View {
+        if hasPeople {
+            GlassSection("Cast & Crew") {
+                FieldRow("Actors") { PeopleField(text: $job.metadata.cast, placeholder: "Add actors") }
+                FieldRow("Directors") { PeopleField(text: $job.metadata.director, placeholder: "Add directors") }
+                FieldRow("Co-Directors") { PeopleField(text: extra(.coDirectors), placeholder: "Add co-directors") }
+                FieldRow("Producers") { PeopleField(text: extra(.producers), placeholder: "Add producers") }
+                FieldRow("Screenwriters") { PeopleField(text: extra(.screenwriters), placeholder: "Add screenwriters") }
+            }
+            GlassSection("Studio") {
+                FieldRow("Studio") { TextField("Production company", text: extra(.studio)) }
+                FieldRow(job.metadata.kind == .tvShow ? "Network" : "TV Network") { TextField("", text: $job.metadata.network) }
+            }
+            Text("Press Return after each name. Names come from TMDb when the video is matched.")
+                .font(.caption).foregroundStyle(.secondary)
+        } else {
+            Text("Cast and crew are kept for films and TV shows. Set the kind to Film or TV Show in Info to add them.")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder private var infoSections: some View {
         GlassSection("Match") {
             HStack(spacing: 8) {
                 if job.isLookingUp {
@@ -205,16 +245,6 @@ struct MetadataInspector: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
 
-        if job.metadata.kind == .movie || job.metadata.kind == .tvShow {
-            GlassSection("Cast & Crew") {
-                FieldRow("Actors") { PeopleField(text: $job.metadata.cast, placeholder: "Add actors") }
-                FieldRow("Directors") { PeopleField(text: $job.metadata.director, placeholder: "Add directors") }
-                FieldRow("Co-Directors") { PeopleField(text: extra(.coDirectors), placeholder: "Add co-directors") }
-                FieldRow("Producers") { PeopleField(text: extra(.producers), placeholder: "Add producers") }
-                FieldRow("Screenwriters") { PeopleField(text: extra(.screenwriters), placeholder: "Add screenwriters") }
-            }
-        }
-
         GlassSection(flat ? "Summary" : "Description") {
             if flat {
                 TextEditor(text: $job.metadata.overview)
@@ -233,6 +263,37 @@ struct MetadataInspector: View {
             }
         }
 
+        if job.metadata.kind == .tvShow {
+            GlassSection("Season Description") {
+                TextEditor(text: extra(.seasonDescription))
+                    .font(.system(size: 13))
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 80)
+                    .padding(8)
+                    .recessed(cornerRadius: 10, fill: Theme.field)
+            }
+        }
+
+        if !job.notes.isEmpty || !job.appliedRules.isEmpty {
+            GlassSection("Notes") {
+                ForEach(job.appliedRules, id: \.self) { Label($0, systemImage: "wand.and.stars").font(.caption) }
+                ForEach(job.notes, id: \.self) { Label($0, systemImage: "info.circle").font(.caption) }
+            }
+        }
+    }
+}
+
+enum MetadataPart { case all, info, people }
+
+/// Sorting and Advanced: the tags few people touch, kept out of the Info panel.
+struct ExtraTagsSections: View {
+    @Bindable var job: ConversionJob
+
+    private func extra(_ key: ExtraTag) -> Binding<String> {
+        Binding(get: { job.metadata[extra: key] }, set: { job.metadata[extra: key] = $0 })
+    }
+
+    var body: some View {
         GlassSection("Sorting") {
             let auto = job.metadata
             let tv = auto.kind == .tvShow
@@ -241,8 +302,6 @@ struct MetadataInspector: View {
             FieldRow("Artist") { TextField(tv ? auto.showName : auto.director, text: extra(.artist)) }
             FieldRow("Album Artist") { TextField(tv ? auto.showName : "", text: extra(.albumArtist)) }
             FieldRow("Composer") { TextField("", text: extra(.composer)) }
-            FieldRow("Studio") { TextField("", text: extra(.studio)) }
-            if !tv { FieldRow("TV Network") { TextField("", text: $job.metadata.network) } }
             FieldRow("Sort Name") { TextField(MetadataPostProcessor.sortKey(auto.displayTitle), text: extra(.sortName)) }
             if tv { FieldRow("Sort Show") { TextField(MetadataPostProcessor.sortKey(auto.showName), text: extra(.sortShow)) } }
             FieldRow("Sort Album") { TextField(tv ? MetadataPostProcessor.sortKey("\(auto.showName), Season \(auto.season)") : "", text: extra(.sortAlbum)) }
@@ -288,23 +347,37 @@ struct MetadataInspector: View {
             FieldRow("Tags") { PeopleField(text: extra(.finderTags), placeholder: "Finder tags for the new file") }
         }
 
-        if job.metadata.kind == .tvShow {
-            GlassSection("Season Description") {
-                TextEditor(text: extra(.seasonDescription))
-                    .font(.system(size: 13))
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 80)
-                    .padding(8)
-                    .recessed(cornerRadius: 10, fill: Theme.field)
-            }
-        }
+    }
+}
 
-        if !job.notes.isEmpty || !job.appliedRules.isEmpty {
-            GlassSection("Notes") {
-                ForEach(job.appliedRules, id: \.self) { Label($0, systemImage: "wand.and.stars").font(.caption) }
-                ForEach(job.notes, id: \.self) { Label($0, systemImage: "info.circle").font(.caption) }
+/// The All Tags sheet opened from the Info panel.
+struct AllTagsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Bindable var job: ConversionJob
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("All Tags").font(.headline)
+                Text(job.tileTitle).foregroundStyle(.secondary).lineLimit(1)
+                Spacer()
             }
+            .padding(.horizontal, 22).padding(.vertical, 14)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) { ExtraTagsSections(job: job) }
+                    .padding(22)
+            }
+            .environment(\.flatSections, true)
+            .textFieldStyle(.roundedBorder)
+            Divider()
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+            .padding(14)
         }
+        .frame(width: 460, height: 620)
     }
 }
 
