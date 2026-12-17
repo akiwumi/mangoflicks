@@ -43,7 +43,10 @@ Version 0.6.0. Everything below is built into the app, including the tools it ne
   whether compatible video is copied as it is.
 - **Processing modes** per video: tags only, passthrough, or convert with the preset.
 - **Chapters** are kept and can be edited.
-- **iTunes tags and fast start**, so files stream well and look right in the TV app.
+- **TV app tags and fast start**, so files stream well and look right in the TV app: media kind, title, year, genre,
+  short and long description, HD flag, cover art, cast and directors (Cast & Crew), and sort names that skip "The",
+  "A" and "An". TV episodes also get the show, season, episode number and ID, network, and the album
+  "Show, Season 2" that the TV app's own episodes use.
 - **A completeness check** after every conversion. A file shorter than the original fails, and the original is left alone.
 
 ## HDR, Dolby Vision and interlacing

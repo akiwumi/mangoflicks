@@ -412,7 +412,8 @@ enum ConversionPlanner {
             meta += [
                 ("show", m.showName),
                 ("sort_show", m.showName),
-                ("album", m.showName),
+                // The TV app's own convention: album "Show, Season 2", album artist the show.
+                ("album", "\(m.showName), Season \(m.season)"),
                 ("album_artist", m.showName),
                 ("season_number", String(m.season)),
                 ("episode_sort", String(m.episode)),

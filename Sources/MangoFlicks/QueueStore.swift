@@ -943,9 +943,10 @@ enum MetadataPostProcessor {
         return missing
     }
 
+    /// Tags that ffmpeg can't write: sort names, the encoder name and cast and crew (iTunMOVI),
+    /// which the TV app reads for sorting and for the Cast & Crew section.
     static func writeCastAndCrew(_ m: VideoMetadata, to file: URL) {
-        guard !m.cast.isEmpty || !m.director.isEmpty,
-              let tool = FFmpegLocator.find("AtomicParsley") else { return }
+        guard let tool = FFmpegLocator.find("AtomicParsley") else { return }
 
         func people(_ list: String) -> [[String: String]] {
             list.split(separator: ",")
@@ -953,19 +954,43 @@ enum MetadataPostProcessor {
                 .filter { !$0.isEmpty }
                 .map { ["name": $0] }
         }
+        var args = [file.path, "--encodingTool", "MangoFlicks", "--sortOrder", "name", sortKey(m.displayTitle)]
+        switch m.kind {
+        case .tvShow where !m.showName.isEmpty:
+            args += ["--sortOrder", "show", sortKey(m.showName),
+                     "--sortOrder", "album", sortKey("\(m.showName), Season \(m.season)"),
+                     "--sortOrder", "albumartist", sortKey(m.showName),
+                     "--sortOrder", "artist", sortKey(m.showName)]
+        case .podcast, .education where !m.showName.isEmpty:
+            args += ["--sortOrder", "album", sortKey(m.showName)]
+        default:
+            break
+        }
         var plist: [String: Any] = [:]
         if !m.cast.isEmpty { plist["cast"] = people(m.cast) }
         if !m.director.isEmpty { plist["directors"] = people(m.director) }
-        guard let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0),
-              let xml = String(data: data, encoding: .utf8) else { return }
+        if !plist.isEmpty,
+           let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0),
+           let xml = String(data: data, encoding: .utf8) {
+            args += ["--rDNSatom", xml, "name=iTunMOVI", "domain=com.apple.iTunes"]
+        }
+        args.append("--overWrite")
 
         let p = Process()
         p.executableURL = tool
-        p.arguments = [file.path, "--rDNSatom", xml, "name=iTunMOVI", "domain=com.apple.iTunes", "--overWrite"]
+        p.arguments = args
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         try? p.run()
         p.waitUntilExit()
+    }
+
+    /// "The Holdovers" sorts as "Holdovers", as in the TV app's own library.
+    static func sortKey(_ name: String) -> String {
+        for article in ["The ", "A ", "An "] where name.hasPrefix(article) && name.count > article.count {
+            return String(name.dropFirst(article.count))
+        }
+        return name
     }
 }
 
