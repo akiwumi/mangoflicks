@@ -63,15 +63,21 @@ struct GlassSection<Content: View>: View {
     var trailing: AnyView? = nil
     @ViewBuilder let content: Content
 
+    @AppStorage private var collapsed: Bool
+    /// Long, rarely used sections start closed.
+    private static var startsClosed: Set<String> { ["Sorting", "Advanced"] }
+
     init(_ title: String, @ViewBuilder content: () -> Content) {
         self.title = title
         self.content = content()
+        _collapsed = AppStorage(wrappedValue: Self.startsClosed.contains(title), "sectionCollapsed." + title)
     }
 
     init(_ title: String, @ViewBuilder trailing: () -> some View, @ViewBuilder content: () -> Content) {
         self.title = title
         self.trailing = AnyView(trailing())
         self.content = content()
+        _collapsed = AppStorage(wrappedValue: Self.startsClosed.contains(title), "sectionCollapsed." + title)
     }
 
     @Environment(\.flatSections) private var flat
@@ -80,14 +86,27 @@ struct GlassSection<Content: View>: View {
         if flat {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text(title.uppercased())
-                        .font(.system(size: 11, weight: .medium))
-                        .tracking(0.8)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) { collapsed.toggle() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .semibold))
+                                .rotationEffect(.degrees(collapsed ? 0 : 90))
+                                .frame(width: 10)
+                            Text(title.uppercased())
+                                .font(.system(size: 11, weight: .medium))
+                                .tracking(0.8)
+                        }
                         .foregroundStyle(Theme.inkMuted)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(collapsed ? "Show \(title)" : "Hide \(title)")
                     Spacer()
-                    trailing
+                    if !collapsed { trailing }
                 }
-                content
+                if !collapsed { content }
             }
             .foregroundStyle(Theme.ink)
             .frame(maxWidth: .infinity, alignment: .leading)

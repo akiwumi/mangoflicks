@@ -72,6 +72,10 @@ struct MetadataInspector: View {
     @Bindable var job: ConversionJob
     var showArtwork = true
 
+    private func extra(_ key: ExtraTag) -> Binding<String> {
+        Binding(get: { job.metadata[extra: key] }, set: { job.metadata[extra: key] = $0 })
+    }
+
     var body: some View {
         if showArtwork { ArtworkWell(job: job) }
 
@@ -170,26 +174,51 @@ struct MetadataInspector: View {
                 FieldRow("Title") { TextField("e.g. Summer in Lisbon", text: $job.metadata.title) }
             }
             FieldRow(job.metadata.kind == .homeVideo ? "Year filmed" : "Year") { TextField("Year", text: $job.metadata.year) }
+            FieldRow(job.metadata.kind == .tvShow ? "Air date" : "Release date") {
+                TextField(job.metadata.year.isEmpty ? "YYYY-MM-DD" : "\(job.metadata.year)-MM-DD", text: extra(.releaseDate))
+            }
+            if job.metadata.kind == .movie || job.metadata.kind == .tvShow {
+                FieldRow("Tagline") { TextField("Optional", text: extra(.tagline)) }
+            }
             FieldRow("Genre") { TextField("Genre", text: $job.metadata.genre) }
             if job.metadata.kind == .movie || job.metadata.kind == .tvShow {
                 FieldRow("Age rating") { RatingPicker(job: job) }
             }
+            FieldRow("Advisory") {
+                Picker("Advisory", selection: extra(.advisory)) {
+                    Text("None").tag("")
+                    Text("Clean").tag("clean")
+                    Text("Explicit").tag("explicit")
+                }
+                .labelsHidden()
+            }
+            FieldRow("Definition") {
+                Picker("Definition", selection: extra(.definition)) {
+                    Text("Automatic (\(DefinitionTag.automaticLabel(job)))").tag("")
+                    ForEach(DefinitionTag.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
+                }
+                .labelsHidden()
+            }
+            FieldRow("Rating") { StarRating(value: extra(.starRating)) }
             FieldRow("Comments") { TextField("Optional", text: $job.metadata.comment) }
             Text("Saved as “\(job.metadata.outputBaseName).\(job.probe?.video == nil && job.probe != nil ? "m4a" : "m4v")”")
                 .font(.caption).foregroundStyle(.secondary)
         }
 
         if job.metadata.kind == .movie || job.metadata.kind == .tvShow {
-            GlassSection("People") {
-                FieldRow("Cast") { TextField("Comma separated", text: $job.metadata.cast) }
-                FieldRow("Director") { TextField("Director", text: $job.metadata.director) }
+            GlassSection("Cast & Crew") {
+                FieldRow("Actors") { PeopleField(text: $job.metadata.cast, placeholder: "Add actors") }
+                FieldRow("Directors") { PeopleField(text: $job.metadata.director, placeholder: "Add directors") }
+                FieldRow("Co-Directors") { PeopleField(text: extra(.coDirectors), placeholder: "Add co-directors") }
+                FieldRow("Producers") { PeopleField(text: extra(.producers), placeholder: "Add producers") }
+                FieldRow("Screenwriters") { PeopleField(text: extra(.screenwriters), placeholder: "Add screenwriters") }
             }
         }
 
         GlassSection(flat ? "Summary" : "Description") {
             if flat {
                 TextEditor(text: $job.metadata.overview)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: 13))
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: 120)
                     .padding(8)
@@ -201,6 +230,72 @@ struct MetadataInspector: View {
                     .frame(minHeight: 110)
                     .padding(6)
                     .background(.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+        }
+
+        GlassSection("Sorting") {
+            let auto = job.metadata
+            let tv = auto.kind == .tvShow
+            FieldRow("Album") { TextField(tv ? "\(auto.showName), Season \(auto.season)" : "", text: extra(.album)) }
+            FieldRow("Grouping") { TextField("", text: extra(.grouping)) }
+            FieldRow("Artist") { TextField(tv ? auto.showName : auto.director, text: extra(.artist)) }
+            FieldRow("Album Artist") { TextField(tv ? auto.showName : "", text: extra(.albumArtist)) }
+            FieldRow("Composer") { TextField("", text: extra(.composer)) }
+            FieldRow("Studio") { TextField("", text: extra(.studio)) }
+            if !tv { FieldRow("TV Network") { TextField("", text: $job.metadata.network) } }
+            FieldRow("Sort Name") { TextField(MetadataPostProcessor.sortKey(auto.displayTitle), text: extra(.sortName)) }
+            if tv { FieldRow("Sort Show") { TextField(MetadataPostProcessor.sortKey(auto.showName), text: extra(.sortShow)) } }
+            FieldRow("Sort Album") { TextField(tv ? MetadataPostProcessor.sortKey("\(auto.showName), Season \(auto.season)") : "", text: extra(.sortAlbum)) }
+            FieldRow("Sort Artist") { TextField(tv ? MetadataPostProcessor.sortKey(auto.showName) : "", text: extra(.sortArtist)) }
+            FieldRow("Sort Album Artist") { TextField(tv ? MetadataPostProcessor.sortKey(auto.showName) : "", text: extra(.sortAlbumArtist)) }
+            FieldRow("Sort Composer") { TextField("", text: extra(.sortComposer)) }
+            HStack(spacing: 10) {
+                FieldRow("Disc") { TextField("", text: extra(.discNumber)) }
+                FieldRow("of") { TextField("", text: extra(.discCount)) }
+            }
+            HStack(spacing: 10) {
+                FieldRow("Track") { TextField(tv ? String(auto.episode) : "", text: extra(.trackNumber)) }
+                FieldRow("of") { TextField("", text: extra(.trackCount)) }
+            }
+            if tv {
+                Toggle("Use DVD order", isOn: Binding(
+                    get: { job.metadata[extra: .useDVDOrder] == "1" },
+                    set: { job.metadata[extra: .useDVDOrder] = $0 ? "1" : "" }))
+                HStack(spacing: 10) {
+                    FieldRow("DVD Season") { TextField("", text: extra(.dvdSeason)) }
+                    FieldRow("DVD Episode") { TextField("", text: extra(.dvdEpisode)) }
+                }
+                Text("With DVD order on, the file is tagged with the DVD season and episode numbers.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Text("Leave a field empty to use what MangoFlicks fills in, shown in grey.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+
+        GlassSection("Advanced") {
+            FieldRow("Content ID") { TextField(job.metadata.tmdbID.map(String.init) ?? "Number", text: extra(.contentID)) }
+            if job.metadata.kind == .tvShow {
+                FieldRow("Episode ID") { TextField(job.metadata.episodeID, text: extra(.episodeID)) }
+            }
+            FieldRow("Genre ID") { TextField("Number", text: extra(.genreID)) }
+            FieldRow("iTunes Account") { TextField("", text: extra(.account)) }
+            FieldRow("Purchase Date") { TextField("YYYY-MM-DD", text: extra(.purchaseDate)) }
+            FieldRow("Creation Date") { TextField("YYYY-MM-DD", text: extra(.creationDate)) }
+            FieldRow("Copyright") { TextField("", text: extra(.copyright)) }
+            FieldRow("Encoded by") { TextField("", text: extra(.encodedBy)) }
+            FieldRow("Encoding Tool") { TextField("MangoFlicks", text: extra(.encodingTool)) }
+            FieldRow("XID") { TextField("", text: extra(.xid)) }
+            FieldRow("Tags") { PeopleField(text: extra(.finderTags), placeholder: "Finder tags for the new file") }
+        }
+
+        if job.metadata.kind == .tvShow {
+            GlassSection("Season Description") {
+                TextEditor(text: extra(.seasonDescription))
+                    .font(.system(size: 13))
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 80)
+                    .padding(8)
+                    .recessed(cornerRadius: 10, fill: Theme.field)
             }
         }
 
@@ -1082,5 +1177,102 @@ struct PathBar: View {
         }
         .buttonStyle(.plain)
         .help("Show in Finder: \(url.path)")
+    }
+}
+
+
+/// Names as tokens, like Mail's address field. Stored as a comma-separated list.
+struct PeopleField: NSViewRepresentable {
+    @Binding var text: String
+    var placeholder = ""
+
+    func makeNSView(context: Context) -> NSTokenField {
+        let field = NSTokenField()
+        field.tokenStyle = .rounded
+        field.tokenizingCharacterSet = CharacterSet(charactersIn: ",")
+        field.placeholderString = placeholder
+        field.font = .systemFont(ofSize: NSFont.systemFontSize)
+        field.cell?.wraps = true
+        field.cell?.isScrollable = false
+        field.lineBreakMode = .byWordWrapping
+        field.delegate = context.coordinator
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateNSView(_ field: NSTokenField, context: Context) {
+        context.coordinator.parent = self
+        let names = Self.names(text)
+        if (field.objectValue as? [String]) != names, field.currentEditor() == nil {
+            field.objectValue = names
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTokenField, context: Context) -> CGSize? {
+        let width = proposal.width ?? 240
+        let height = nsView.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 10_000)).height ?? 22
+        return CGSize(width: width, height: max(22, height))
+    }
+
+    static func names(_ text: String) -> [String] {
+        text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    final class Coordinator: NSObject, NSTokenFieldDelegate {
+        var parent: PeopleField
+        init(parent: PeopleField) { self.parent = parent }
+
+        func controlTextDidChange(_ note: Notification) { push(note) }
+        func controlTextDidEndEditing(_ note: Notification) { push(note) }
+
+        private func push(_ note: Notification) {
+            guard let field = note.object as? NSTokenField else { return }
+            let names = (field.objectValue as? [Any] ?? []).compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            let joined = names.joined(separator: ", ")
+            if joined != parent.text { parent.text = joined }
+            field.invalidateIntrinsicContentSize()
+        }
+    }
+}
+
+
+/// The HD flag the TV app shows (SD, HD, 4K…). Automatic follows the output height.
+enum DefinitionTag: String, CaseIterable {
+    case sd = "0", hd720 = "1", hd1080 = "2", uhd = "3"
+    var label: String {
+        switch self {
+        case .sd: return "SD"
+        case .hd720: return "HD 720p"
+        case .hd1080: return "HD 1080p"
+        case .uhd: return "4K"
+        }
+    }
+    static func automaticLabel(_ job: ConversionJob) -> String {
+        guard let h = job.probe?.video?.height else { return "from the video" }
+        return (h >= 2000 ? uhd : h >= 1000 ? hd1080 : h >= 700 ? hd720 : sd).label
+    }
+}
+
+/// Five stars, written as the file's rating. Click the current star again to clear it.
+struct StarRating: View {
+    @Binding var value: String
+
+    var body: some View {
+        let stars = Int(value) ?? 0
+        HStack(spacing: 3) {
+            ForEach(1...5, id: \.self) { n in
+                Button {
+                    value = stars == n ? "" : String(n)
+                } label: {
+                    Image(systemName: n <= stars ? "star.fill" : "star")
+                        .foregroundStyle(n <= stars ? Theme.mango : Theme.inkMuted)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .font(.system(size: 14))
     }
 }

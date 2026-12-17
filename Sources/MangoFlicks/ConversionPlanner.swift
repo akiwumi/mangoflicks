@@ -396,10 +396,14 @@ enum ConversionPlanner {
             ("title", m.displayTitle),
             ("sort_name", m.displayTitle),
             ("media_type", String(m.kind.stik)),
-            ("hd_video", height >= 2000 ? "3" : height >= 1000 ? "2" : height >= 700 ? "1" : "0"),
+            ("hd_video", m[extra: .definition].isEmpty
+                ? (height >= 2000 ? "3" : height >= 1000 ? "2" : height >= 700 ? "1" : "0")
+                : m[extra: .definition]),
             ("encoder", "MangoFlicks"),
         ]
-        if !m.year.isEmpty { meta.append(("date", m.year)) }
+        if !m[extra: .releaseDate].isEmpty { meta.append(("date", m[extra: .releaseDate])) }
+        else if !m.year.isEmpty { meta.append(("date", m.year)) }
+        if let created = MetadataPostProcessor.utc(m[extra: .creationDate]) { meta.append(("creation_time", created)) }
         if !m.genre.isEmpty { meta.append(("genre", m.genre)) }
         if !m.overview.isEmpty {
             meta.append(("description", String(m.overview.prefix(255))))

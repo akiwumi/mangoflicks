@@ -88,6 +88,20 @@ enum TestHooks {
             m.year = "2021"; m.genre = "Drama"
             m.overview = "A short test film used to check the tags the TV app reads."
             m.cast = "Ana Example, Ben Sample"; m.director = "Cleo Director"
+            if d.bool(forKey: "testExtras") {
+                let values: [ExtraTag: String] = [
+                    .coDirectors: "Dee Co", .producers: "Pat Producer, Sam Producer", .screenwriters: "Wren Writer",
+                    .studio: "Mango Studios", .grouping: "Test Group", .composer: "Cara Composer",
+                    .sortName: "Film, The Test", .discNumber: "1", .discCount: "2", .trackNumber: "3", .trackCount: "9",
+                    .contentID: "1461490", .genreID: "4401", .account: "test@example.invalid", .purchaseDate: "2026-12-01",
+                    .creationDate: "2026-12-17", .releaseDate: "2021-05-04", .copyright: "© 2021 Mango",
+                    .encodedBy: "Eugene", .xid: "mango:isrc:TEST", .finderTags: "Films, Watched",
+                    .tagline: "A test of everything.", .seasonDescription: "Season two of the test.",
+                    .starRating: "4", .advisory: "clean", .definition: "3",
+                    .useDVDOrder: "1", .dvdSeason: "5", .dvdEpisode: "7", .episodeID: "205",
+                ]
+                for (k, v) in values { m[extra: k] = v }
+            }
             if let r = d.string(forKey: "testRating") {
                 m.ratingCountry = RatingTable.homeCountry
                 m.rating = RatingTable.match(r, country: m.ratingCountry!, tv: m.kind == .tvShow)?.label

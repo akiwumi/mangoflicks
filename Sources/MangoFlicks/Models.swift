@@ -69,6 +69,18 @@ struct VideoMetadata: Equatable, Codable {
     var podcastFeed: URL? = nil
     /// Free-text comment, shown as Comments in the TV app.
     var comment: String = ""
+    /// Further tags from the Advanced, Cast & Crew and Sorting sections, by key (see `ExtraTag`).
+    var extra: [String: String]? = nil
+
+    subscript(extra key: ExtraTag) -> String {
+        get { extra?[key.rawValue] ?? "" }
+        set {
+            var d = extra ?? [:]
+            let v = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if v.isEmpty { d[key.rawValue] = nil } else { d[key.rawValue] = newValue }
+            extra = d.isEmpty ? nil : d
+        }
+    }
 
     var episodeID: String { String(format: "S%02dE%02d", season, episode) }
 
@@ -372,4 +384,21 @@ extension ConversionJob {
         let percent = "\(Int(fraction * 100))%"
         return speed.isEmpty ? "\(place) \(percent)" : "\(place) \(percent) · \(speed)"
     }
+}
+
+
+/// Tags beyond the main details, kept in `VideoMetadata.extra`.
+enum ExtraTag: String, CaseIterable {
+    // Advanced
+    case contentID, episodeID, genreID, account, purchaseDate, creationDate, releaseDate
+    case copyright, encodedBy, encodingTool, xid, finderTags
+    // Cast & Crew
+    case coDirectors, producers, screenwriters, studio
+    // Sorting
+    case album, grouping, artist, albumArtist, composer
+    case sortAlbum, sortAlbumArtist, sortArtist, sortComposer, sortName, sortShow
+    case discNumber, discCount, trackNumber, trackCount
+    case useDVDOrder, dvdSeason, dvdEpisode
+    // Details
+    case tagline, seasonDescription, starRating, advisory, definition
 }

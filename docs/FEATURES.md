@@ -41,6 +41,12 @@ Version 0.6.0. Everything below is built into the app, including the tools it ne
   Small file (HEVC 720p) and Custom.
 - **Custom preset:** codec, maximum resolution, quality, stereo bitrate, surround on or off, subtitles on or off, and
   whether compatible video is copied as it is.
+- **Every tag the TV app and iTunes know**, in sections you can open and close: tagline, release or air date,
+  advisory, definition, star rating, season description; Cast & Crew (actors, directors, co-directors, producers,
+  screenwriters, as tokens); Sorting (album, grouping, artist, album artist, composer, studio, network, sort names,
+  disc and track numbers, DVD order); Advanced (content ID, episode ID, genre ID, iTunes account, purchase and
+  creation dates, copyright, encoded by, encoding tool, XID, Finder tags). Lookups fill the tagline, dates,
+  producers, screenwriters, studio and season description.
 - **Settings tab** in the details panel, per video: preset, destination (with the folders you used recently
   and Choose…), file name, move the original to the Trash, add to the TV app, and where the file comes from and goes.
 - **Processing modes** per video: tags only, passthrough, or convert with the preset.

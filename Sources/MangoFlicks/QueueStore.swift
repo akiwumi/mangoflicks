@@ -781,6 +781,7 @@ final class QueueStore {
             }
 
             removeOriginalIfWanted(job, delivered: delivered)
+            MetadataPostProcessor.applyFinderTags(job.metadata, to: output)
             job.status = .done(output)
             Notifier.jobFinished(job, output: output)
         } catch FFmpegError.cancelled {
@@ -962,21 +963,56 @@ enum MetadataPostProcessor {
                 .filter { !$0.isEmpty }
                 .map { ["name": $0] }
         }
-        var args = [file.path, "--encodingTool", "MangoFlicks", "--sortOrder", "name", sortKey(m.displayTitle)]
+        func x(_ k: ExtraTag) -> String { m[extra: k].trimmingCharacters(in: .whitespacesAndNewlines) }
+        func or(_ k: ExtraTag, _ auto: String) -> String { x(k).isEmpty ? auto : x(k) }
+        let tv = m.kind == .tvShow && !m.showName.isEmpty
+        var args = [file.path, "--encodingTool", or(.encodingTool, "MangoFlicks"),
+                    "--sortOrder", "name", or(.sortName, sortKey(m.displayTitle))]
         switch m.kind {
         case .tvShow where !m.showName.isEmpty:
-            args += ["--sortOrder", "show", sortKey(m.showName),
-                     "--sortOrder", "album", sortKey("\(m.showName), Season \(m.season)"),
-                     "--sortOrder", "albumartist", sortKey(m.showName),
-                     "--sortOrder", "artist", sortKey(m.showName)]
+            args += ["--sortOrder", "show", or(.sortShow, sortKey(m.showName)),
+                     "--sortOrder", "album", or(.sortAlbum, sortKey("\(m.showName), Season \(m.season)")),
+                     "--sortOrder", "albumartist", or(.sortAlbumArtist, sortKey(m.showName)),
+                     "--sortOrder", "artist", or(.sortArtist, sortKey(m.showName))]
         case .podcast, .education where !m.showName.isEmpty:
-            args += ["--sortOrder", "album", sortKey(m.showName)]
+            args += ["--sortOrder", "album", or(.sortAlbum, sortKey(m.showName))]
         default:
-            break
+            if !x(.sortAlbum).isEmpty { args += ["--sortOrder", "album", x(.sortAlbum)] }
+            if !x(.sortArtist).isEmpty { args += ["--sortOrder", "artist", x(.sortArtist)] }
+            if !x(.sortAlbumArtist).isEmpty { args += ["--sortOrder", "albumartist", x(.sortAlbumArtist)] }
         }
+        if !x(.sortComposer).isEmpty { args += ["--sortOrder", "composer", x(.sortComposer)] }
+        // Text tags typed in Sorting and Advanced replace what was filled in automatically.
+        let text: [(ExtraTag, String)] = [(.album, "--album"), (.grouping, "--grouping"), (.artist, "--artist"),
+                                          (.albumArtist, "--albumArtist"), (.composer, "--composer"),
+                                          (.copyright, "--copyright"), (.encodedBy, "--encodedBy"),
+                                          (.account, "--apID"), (.xid, "--xID")]
+        for (k, flag) in text where !x(k).isEmpty { args += [flag, x(k)] }
+        for (k, flag) in [(ExtraTag.contentID, "--cnID"), (.genreID, "--geID")] {
+            if let n = Int(x(k)) { args += [flag, String(n)] }
+        }
+        if let date = utc(x(.purchaseDate)) { args += ["--purchaseDate", date] }
+        if let n = Int(x(.trackNumber)) { args += ["--tracknum", Int(x(.trackCount)).map { "\(n)/\($0)" } ?? String(n)] }
+        if let n = Int(x(.discNumber)) { args += ["--disk", Int(x(.discCount)).map { "\(n)/\($0)" } ?? String(n)] }
+        if tv {
+            if !x(.episodeID).isEmpty { args += ["--TVEpisode", x(.episodeID)] }
+            if x(.useDVDOrder) == "1" {
+                if let s = Int(x(.dvdSeason)) { args += ["--TVSeasonNum", String(s)] }
+                if let e = Int(x(.dvdEpisode)) { args += ["--TVEpisodeNum", String(e)] }
+            }
+            if !x(.seasonDescription).isEmpty { args += ["--storedesc", x(.seasonDescription)] }
+        }
+        if ["clean", "explicit"].contains(x(.advisory)) { args += ["--advisory", x(.advisory)] }
+        if let stars = Int(x(.starRating)), (1...5).contains(stars) { args += ["--Rating", String(stars * 20)] }
+        if !x(.tagline).isEmpty { args += ["--rDNSatom", x(.tagline), "name=TAGLINE", "domain=com.apple.iTunes"] }
+
         var plist: [String: Any] = [:]
         if !m.cast.isEmpty { plist["cast"] = people(m.cast) }
         if !m.director.isEmpty { plist["directors"] = people(m.director) }
+        if !x(.coDirectors).isEmpty { plist["codirectors"] = people(x(.coDirectors)) }
+        if !x(.producers).isEmpty { plist["producers"] = people(x(.producers)) }
+        if !x(.screenwriters).isEmpty { plist["screenwriters"] = people(x(.screenwriters)) }
+        if !x(.studio).isEmpty { plist["studio"] = x(.studio) }
         if !plist.isEmpty,
            let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0),
            let xml = String(data: data, encoding: .utf8) {
@@ -995,6 +1031,25 @@ enum MetadataPostProcessor {
         p.standardError = FileHandle.nullDevice
         try? p.run()
         p.waitUntilExit()
+    }
+
+    /// "2026-11-25" (or a full ISO date) as the UTC time stamp MP4 date tags use.
+    static func utc(_ text: String) -> String? {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard t.count >= 10 else { return nil }
+        let day = String(t.prefix(10))
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        guard f.date(from: day) != nil else { return nil }
+        return day + "T00:00:00Z"
+    }
+
+    /// Finder tags for the finished file.
+    static func applyFinderTags(_ m: VideoMetadata, to file: URL) {
+        let tags = m[extra: .finderTags].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !tags.isEmpty else { return }
+        try? (file as NSURL).setResourceValue(tags, forKey: .tagNamesKey)
     }
 
     /// "The Holdovers" sorts as "Holdovers", as in the TV app's own library.

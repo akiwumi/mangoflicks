@@ -54,6 +54,8 @@ struct TMDbClient {
         let genres: [Genre]?
         let credits: Credits?
         let releaseDates: ReleaseDates?
+        let tagline: String?
+        let productionCompanies: [Network]?
     }
 
     private struct ReleaseDates: Decodable {
@@ -71,6 +73,18 @@ struct TMDbClient {
             let rating: String
         }
         let results: [Country]
+    }
+
+    /// Producers, screenwriters and co-directors from a crew list.
+    private static func fillCrew(_ m: inout VideoMetadata, crew: [Person]) {
+        func names(_ jobs: Set<String>) -> String {
+            var seen = Set<String>()
+            return crew.filter { jobs.contains($0.job ?? "") }.map(\.name).filter { seen.insert($0).inserted }
+                .prefix(6).joined(separator: ", ")
+        }
+        m[extra: .producers] = names(["Producer"])
+        m[extra: .screenwriters] = names(["Screenplay", "Writer", "Teleplay"])
+        m[extra: .coDirectors] = names(["Co-Director"])
     }
 
     /// The first rating for the home country that the TV app knows, else the US one.
@@ -91,10 +105,13 @@ struct TMDbClient {
         let backdropPath: String?
         let genres: [Genre]?
         let networks: [Network]?
+        let tagline: String?
+        let productionCompanies: [Network]?
     }
 
     private struct SeasonDetails: Decodable {
         let posterPath: String?
+        let overview: String?
     }
 
     private struct EpisodeDetails: Decodable {
@@ -227,6 +244,11 @@ struct TMDbClient {
         out.director = (d.credits?.crew ?? []).filter { $0.job == "Director" }.map(\.name).joined(separator: ", ")
         out.network = ""
         out.tmdbID = movieID
+        let crew = d.credits?.crew ?? []
+        Self.fillCrew(&out, crew: crew)
+        out[extra: .tagline] = d.tagline ?? ""
+        out[extra: .releaseDate] = d.releaseDate ?? ""
+        out[extra: .studio] = (d.productionCompanies ?? []).prefix(4).map(\.name).joined(separator: ", ")
         let certs = (d.releaseDates?.results ?? []).flatMap { c in c.releaseDates.compactMap { r in
             (r.certification ?? "").isEmpty ? nil : (c.iso31661, r.certification!) } }
         if let (label, country) = Self.pickRating(certs, tv: false) {
@@ -260,6 +282,8 @@ struct TMDbClient {
         out.overview = show.overview ?? ""
         out.year = Self.year(show.firstAirDate)
         out.tmdbID = showID
+        out[extra: .tagline] = show.tagline ?? ""
+        out[extra: .studio] = (show.productionCompanies ?? []).prefix(4).map(\.name).joined(separator: ", ")
         if let ratings: ContentRatings = try? await get("/tv/\(showID)/content_ratings"),
            let (label, country) = Self.pickRating(ratings.results.map { ($0.iso31661, $0.rating) }, tv: true) {
             out.rating = label; out.ratingCountry = country
@@ -281,7 +305,10 @@ struct TMDbClient {
             out.artworkURL = art
         }
 
+        out[extra: .seasonDescription] = season?.overview ?? ""
+        out[extra: .releaseDate] = episode?.airDate ?? show.firstAirDate ?? ""
         if let ep = episode {
+            Self.fillCrew(&out, crew: ep.crew ?? [])
             if let name = ep.name, !name.isEmpty { out.title = name }
             if let overview = ep.overview, !overview.isEmpty { out.overview = overview }
             let airYear = Self.year(ep.airDate)
