@@ -171,6 +171,9 @@ struct MetadataInspector: View {
             }
             FieldRow(job.metadata.kind == .homeVideo ? "Year filmed" : "Year") { TextField("Year", text: $job.metadata.year) }
             FieldRow("Genre") { TextField("Genre", text: $job.metadata.genre) }
+            if job.metadata.kind == .movie || job.metadata.kind == .tvShow {
+                FieldRow("Age rating") { RatingPicker(job: job) }
+            }
             FieldRow("Comments") { TextField("Optional", text: $job.metadata.comment) }
             Text("Saved as “\(job.metadata.outputBaseName).\(job.probe?.video == nil && job.probe != nil ? "m4a" : "m4v")”")
                 .font(.caption).foregroundStyle(.secondary)
@@ -988,5 +991,28 @@ struct PlayerView: NSViewRepresentable {
     static func dismantleNSView(_ view: AVPlayerView, coordinator: ()) {
         view.player?.pause()
         view.player = nil
+    }
+}
+
+
+/// Age rating, from the ratings the TV app knows for the rating's country.
+struct RatingPicker: View {
+    @Bindable var job: ConversionJob
+
+    var body: some View {
+        let tv = job.metadata.kind == .tvShow
+        let country = job.metadata.ratingCountry ?? RatingTable.homeCountry
+        let labels = RatingTable.entries(country, tv: tv).map(\.label)
+        Picker("", selection: Binding(
+            get: { job.metadata.rating ?? "" },
+            set: { job.metadata.rating = $0.isEmpty ? nil : $0; job.metadata.ratingCountry = $0.isEmpty ? nil : country }
+        )) {
+            Text("None").tag("")
+            ForEach(Array(Set(labels)).sorted { labels.firstIndex(of: $0)! < labels.firstIndex(of: $1)! }, id: \.self) {
+                Text($0).tag($0)
+            }
+        }
+        .labelsHidden()
+        .help("Rating for \(Locale.current.localizedString(forRegionCode: country) ?? country). Filled in when the film or show is looked up.")
     }
 }

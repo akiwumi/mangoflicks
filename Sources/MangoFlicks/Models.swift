@@ -59,6 +59,10 @@ struct VideoMetadata: Equatable, Codable {
     var backdropURL: URL? = nil
     /// TMDb id of the matched film or show (used for artwork and subtitle searches).
     var tmdbID: Int? = nil
+    /// Age rating as the label used in its country, such as "PG-13", "15" or "Från 11 År".
+    var rating: String? = nil
+    /// The country the rating comes from (ISO code, e.g. "SE").
+    var ratingCountry: String? = nil
     /// TheTVDB id of the matched show, when TheTVDB supplied the match or artwork.
     var tvdbID: Int? = nil
     /// Podcast feed the episode was matched from.

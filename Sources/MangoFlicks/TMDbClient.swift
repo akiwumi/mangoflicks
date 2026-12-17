@@ -53,6 +53,34 @@ struct TMDbClient {
         let backdropPath: String?
         let genres: [Genre]?
         let credits: Credits?
+        let releaseDates: ReleaseDates?
+    }
+
+    private struct ReleaseDates: Decodable {
+        struct Country: Decodable {
+            let iso31661: String
+            let releaseDates: [Release]
+        }
+        struct Release: Decodable { let certification: String? }
+        let results: [Country]
+    }
+
+    private struct ContentRatings: Decodable {
+        struct Country: Decodable {
+            let iso31661: String
+            let rating: String
+        }
+        let results: [Country]
+    }
+
+    /// The first rating for the home country that the TV app knows, else the US one.
+    private static func pickRating(_ byCountry: [(String, String)], tv: Bool) -> (String, String)? {
+        for country in [RatingTable.homeCountry, "US"] {
+            for (iso, cert) in byCountry where iso == country {
+                if let e = RatingTable.match(cert, country: country, tv: tv) { return (e.label, country) }
+            }
+        }
+        return nil
     }
 
     private struct TVDetails: Decodable {
@@ -188,7 +216,7 @@ struct TMDbClient {
     }
 
     func apply(movieID: Int, to m: VideoMetadata) async throws -> VideoMetadata {
-        let d: MovieDetails = try await get("/movie/\(movieID)", ["append_to_response": "credits"])
+        let d: MovieDetails = try await get("/movie/\(movieID)", ["append_to_response": "credits,release_dates"])
         var out = m
         out.kind = .movie
         out.title = d.title
@@ -199,6 +227,11 @@ struct TMDbClient {
         out.director = (d.credits?.crew ?? []).filter { $0.job == "Director" }.map(\.name).joined(separator: ", ")
         out.network = ""
         out.tmdbID = movieID
+        let certs = (d.releaseDates?.results ?? []).flatMap { c in c.releaseDates.compactMap { r in
+            (r.certification ?? "").isEmpty ? nil : (c.iso31661, r.certification!) } }
+        if let (label, country) = Self.pickRating(certs, tv: false) {
+            out.rating = label; out.ratingCountry = country
+        }
         out.backdropURL = Self.image(d.backdropPath, size: "w780")
         let preferred = AppSettings.movieArtStyle == .landscape ? d.backdropPath : d.posterPath
         if let art = Self.image(preferred) ?? Self.image(d.posterPath) { out.artworkURL = art }
@@ -227,6 +260,10 @@ struct TMDbClient {
         out.overview = show.overview ?? ""
         out.year = Self.year(show.firstAirDate)
         out.tmdbID = showID
+        if let ratings: ContentRatings = try? await get("/tv/\(showID)/content_ratings"),
+           let (label, country) = Self.pickRating(ratings.results.map { ($0.iso31661, $0.rating) }, tv: true) {
+            out.rating = label; out.ratingCountry = country
+        }
 
         let season: SeasonDetails? = try? await get("/tv/\(showID)/season/\(m.season)")
         let episode: EpisodeDetails? = try? await get("/tv/\(showID)/season/\(m.season)/episode/\(m.episode)")

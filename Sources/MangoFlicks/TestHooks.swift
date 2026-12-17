@@ -8,6 +8,25 @@ enum TestHooks {
     @MainActor
     static func run(store: QueueStore) {
         let d = UserDefaults.standard
+        if let out = d.string(forKey: "testRatings"), !out.isEmpty {
+            // Looks up a few known titles and writes their ratings to <out>.
+            Task { @MainActor in
+                let client = TMDbClient(key: AppSettings.tmdbKey)
+                var lines: [String] = ["home \(RatingTable.homeCountry)"]
+                for id in [872585, 906126, 603] {   // Oppenheimer, Society of the Snow, The Matrix
+                    let m = try? await client.apply(movieID: id, to: VideoMetadata())
+                    lines.append("movie \(id) \(m?.title ?? "?") \(m?.rating ?? "-") \(m?.ratingCountry ?? "-") \(m.flatMap { RatingTable.itunesValue(label: $0.rating ?? "", country: $0.ratingCountry ?? "", tv: false) } ?? "-")")
+                }
+                for id in [1396, 95396] {   // Breaking Bad, Severance
+                    var base = VideoMetadata(); base.kind = .tvShow; base.season = 1; base.episode = 1
+                    let m = try? await client.apply(showID: id, to: base)
+                    lines.append("tv \(id) \(m?.showName ?? "?") \(m?.rating ?? "-") \(m?.ratingCountry ?? "-") \(m.flatMap { RatingTable.itunesValue(label: $0.rating ?? "", country: $0.ratingCountry ?? "", tv: true) } ?? "-")")
+                }
+                try? lines.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
+                NSApp.terminate(nil)
+            }
+            return
+        }
         if let path = d.string(forKey: "testConvert"), !path.isEmpty {
             convert(path, store: store)
             return
@@ -69,6 +88,10 @@ enum TestHooks {
             m.year = "2021"; m.genre = "Drama"
             m.overview = "A short test film used to check the tags the TV app reads."
             m.cast = "Ana Example, Ben Sample"; m.director = "Cleo Director"
+            if let r = d.string(forKey: "testRating") {
+                m.ratingCountry = RatingTable.homeCountry
+                m.rating = RatingTable.match(r, country: m.ratingCountry!, tv: m.kind == .tvShow)?.label
+            }
             job.metadata = m
             if let poster = d.string(forKey: "testPoster"), let image = NSImage(contentsOfFile: poster) {
                 ArtworkStore.use(image: image, file: URL(fileURLWithPath: poster), for: job)

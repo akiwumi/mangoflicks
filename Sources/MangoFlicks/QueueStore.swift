@@ -974,6 +974,10 @@ enum MetadataPostProcessor {
            let xml = String(data: data, encoding: .utf8) {
             args += ["--rDNSatom", xml, "name=iTunMOVI", "domain=com.apple.iTunes"]
         }
+        if let label = m.rating, let country = m.ratingCountry,
+           let value = RatingTable.itunesValue(label: label, country: country, tv: m.kind == .tvShow) {
+            args += ["--rDNSatom", value, "name=iTunEXTC", "domain=com.apple.iTunes"]
+        }
         args.append("--overWrite")
 
         let p = Process()

@@ -6,7 +6,7 @@ Version 0.6.0. Everything below is built into the app, including the tools it ne
 
 - **File-name recognition.** Reads `Film.Name.2019.1080p…`, `Show.S02E05…` and `Show 2x05`, and falls back to the parent
   folder's name when the file name is vague.
-- **TMDb lookup** for films and TV episodes: title, year, genre, plot, cast, director, show, season, episode number,
+- **TMDb lookup** for films and TV episodes: title, year, genre, age rating (for your Mac's region, else the US one), plot, cast, director, show, season, episode number,
   episode title, network, guest stars and the season poster.
 - **TheTVDB as a second TV source.** It is asked when TMDb has no match or doesn't know the episode, or first if you
   prefer it. It also adds more artwork.
@@ -44,7 +44,7 @@ Version 0.6.0. Everything below is built into the app, including the tools it ne
 - **Processing modes** per video: tags only, passthrough, or convert with the preset.
 - **Chapters** are kept and can be edited.
 - **TV app tags and fast start**, so files stream well and look right in the TV app: media kind, title, year, genre,
-  short and long description, HD flag, cover art, cast and directors (Cast & Crew), and sort names that skip "The",
+  short and long description, HD flag, cover art, cast and directors (Cast & Crew), the age rating, and sort names that skip "The",
   "A" and "An". TV episodes also get the show, season, episode number and ID, network, and the album
   "Show, Season 2" that the TV app's own episodes use.
 - **A completeness check** after every conversion. A file shorter than the original fails, and the original is left alone.
