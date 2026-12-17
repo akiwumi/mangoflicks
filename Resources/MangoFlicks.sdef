@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="MangoFlicks Terminology">
+    <suite name="MangoFlicks Suite" code="MnFl" description="Add videos to MangoFlicks and control its encoding queue.">
+        <command name="add files" code="MnFlAddF" description="Add videos (or folders of videos) to the list. Pass POSIX paths or aliases.">
+            <cocoa class="MFAddFilesCommand"/>
+            <direct-parameter description="The files or folders to add.">
+                <type type="file" list="yes"/>
+                <type type="text" list="yes"/>
+                <type type="file"/>
+                <type type="text"/>
+            </direct-parameter>
+            <result type="integer" description="How many videos were added."/>
+        </command>
+        <command name="start queue" code="MnFlStrt" description="Start the encoding queue (queues every ready video when nothing is queued).">
+            <cocoa class="MFStartQueueCommand"/>
+        </command>
+        <command name="pause queue" code="MnFlPaus" description="Pause the current encode in place.">
+            <cocoa class="MFPauseQueueCommand"/>
+        </command>
+        <command name="resume queue" code="MnFlResu" description="Carry on from where the queue was paused.">
+            <cocoa class="MFResumeQueueCommand"/>
+        </command>
+        <command name="stop queue" code="MnFlStop" description="Stop now (cancels the current video only).">
+            <cocoa class="MFStopQueueCommand"/>
+        </command>
+        <command name="queue status" code="MnFlStat" description="A short text report of the queue.">
+            <cocoa class="MFQueueStatusCommand"/>
+            <result type="text" description="The queue's state, the current video and its progress."/>
+        </command>
+    </suite>
+</dictionary>

@@ -1,0 +1,942 @@
+import Foundation
+import Observation
+import AppKit
+
+@MainActor
+@Observable
+final class QueueStore {
+    var jobs: [ConversionJob] = []
+    var selection: ConversionJob.ID?
+    var isRunning = false
+    /// The queue is paused: the current encode is frozen and nothing new starts.
+    var isPaused = false
+    var showImporter = false
+
+    var matchPickerJob: ConversionJob?
+    var artworkBrowserJob: ConversionJob?
+    var subtitleSearchJob: ConversionJob?
+    var studySubtitlesJob: ConversionJob?
+    var aiSubtitlesJob: ConversionJob?
+    var showFolderImporter = false
+
+    @ObservationIgnored private var runner: ProcessRunner?
+    /// Pause and cancel for the parts of a job that aren't one ffmpeg run (OCR).
+    @ObservationIgnored private var control: JobControl?
+    @ObservationIgnored private var stopRequested = false
+    /// Show chosen for a parsed show name (TMDb or TheTVDB), so every episode of a show uses the same match.
+    @ObservationIgnored private var showMatches: [String: MatchMemory.Entry] = [:]
+    @ObservationIgnored private var watchTask: Task<Void, Never>?
+    @ObservationIgnored private var lastSizes: [String: Int] = [:]
+    @ObservationIgnored var saveTask: Task<Void, Never>?
+    @ObservationIgnored var autosaveTask: Task<Void, Never>?
+    @ObservationIgnored var lastSavedData: Data?
+
+    init() {
+        DockProgress.store = self
+        restoreQueue()
+        restartWatching()
+        startAutosave()
+    }
+
+    /// The video being worked on, for the menu-bar item.
+    var currentJob: ConversionJob? { jobs.first { $0.status.isActive } }
+
+    nonisolated static let videoExtensions: Set<String> = [
+        "mkv", "avi", "mp4", "m4v", "mov", "wmv", "flv", "webm", "mpg", "mpeg", "m2ts", "mts",
+        "ts", "vob", "ogm", "ogv", "divx", "3gp", "asf", "rm", "rmvb", "f4v",
+    ]
+
+    /// Audio files are treated as (audio) podcast episodes and become .m4a files.
+    nonisolated static let audioExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "aiff", "flac", "ogg", "opus"]
+
+    nonisolated static func isVideo(_ url: URL) -> Bool {
+        (videoExtensions.contains(url.pathExtension.lowercased()) || audioExtensions.contains(url.pathExtension.lowercased()))
+            && !url.lastPathComponent.lowercased().contains("sample")
+    }
+
+    var selectedJob: ConversionJob? { jobs.first { $0.id == selection } }
+    var hasReadyJobs: Bool { jobs.contains { $0.status == .ready } }
+    /// Jobs waiting in the encoding queue, in the order they'll run.
+    var queuedJobs: [ConversionJob] { orderedJobs.filter { $0.queued && $0.status == .ready } }
+
+    // MARK: Grouping
+
+    /// TV episodes are grouped by show and sorted by season and episode; films and home videos follow.
+    var groups: [QueueGroup] {
+        guard UserDefaults.standard.object(forKey: AppSettings.Key.groupShows) as? Bool ?? true else {
+            return [QueueGroup(id: "all", title: "", subtitle: "", kind: nil, jobs: jobs)]
+        }
+        var shows: [String: [ConversionJob]] = [:]
+        var showOrder: [String] = []
+        var films: [ConversionJob] = []
+        var home: [ConversionJob] = []
+        for job in jobs {
+            switch job.metadata.kind {
+            case .tvShow, .podcast, .education:
+                let name = job.metadata.showName.trimmingCharacters(in: .whitespaces)
+                let prefix = job.metadata.kind == .tvShow ? "" : job.metadata.kind.rawValue.lowercased() + ":"
+                let key = prefix + (name.isEmpty ? "unknown show" : name.lowercased())
+                if shows[key] == nil { showOrder.append(key) }
+                shows[key, default: []].append(job)
+            case .movie: films.append(job)
+            case .homeVideo: home.append(job)
+            }
+        }
+        var result: [QueueGroup] = []
+        for key in showOrder.sorted() {
+            let eps = (shows[key] ?? []).sorted {
+                ($0.metadata.season, $0.metadata.episode, $0.sourceURL.lastPathComponent)
+                    < ($1.metadata.season, $1.metadata.episode, $1.sourceURL.lastPathComponent)
+            }
+            let name = eps.first?.metadata.showName ?? ""
+            let kind = eps.first?.metadata.kind ?? .tvShow
+            let seasons = Set(eps.map(\.metadata.season)).sorted()
+            let seasonText = kind == .tvShow
+                ? (seasons.count == 1 ? "Season \(seasons[0])" : "Seasons \(seasons.first!)–\(seasons.last!)")
+                : kind.rawValue
+            let unit = kind == .education ? "lesson" : "episode"
+            result.append(QueueGroup(id: "show:" + key, title: name.isEmpty ? "Unknown \(kind.rawValue)" : name,
+                                     subtitle: "\(seasonText) · \(eps.count) \(unit)\(eps.count == 1 ? "" : "s")",
+                                     kind: kind, jobs: eps))
+        }
+        if !films.isEmpty {
+            result.insert(QueueGroup(id: "films", title: "Films", subtitle: "\(films.count) film\(films.count == 1 ? "" : "s")",
+                                     kind: .movie, jobs: films), at: 0)
+        }
+        if !home.isEmpty {
+            result.append(QueueGroup(id: "home", title: "Home Videos", subtitle: "\(home.count) video\(home.count == 1 ? "" : "s")",
+                                     kind: .homeVideo, jobs: home))
+        }
+        return result
+    }
+
+    /// Every video in the order it's shown, which is also the order the queue runs in.
+    var orderedJobs: [ConversionJob] { groups.flatMap(\.jobs) }
+    var stopsAfterCurrent: Bool { isRunning && stopRequested }
+
+    func queuePosition(of job: ConversionJob) -> Int? {
+        queuedJobs.firstIndex { $0.id == job.id }.map { $0 + 1 }
+    }
+
+    func enqueue(_ items: [ConversionJob]) {
+        for job in items where job.status == .ready || job.status == .probing { job.queued = true }
+        scheduleSave()
+    }
+
+    func dequeue(_ items: [ConversionJob]) {
+        for job in items where !job.status.isActive { job.queued = false }
+        scheduleSave()
+    }
+
+    func queueAll() { enqueue(jobs) }
+    var reviewCount: Int { jobs.filter { $0.status == .ready && $0.needsReview }.count }
+
+    // MARK: Adding and removing
+
+    func add(urls: [URL]) {
+        for url in expand(urls) where !jobs.contains(where: { $0.sourceURL == url }) {
+            let job = ConversionJob(sourceURL: url)
+            job.metadata = FilenameParser.parse(url)
+            job.mode = AppSettings.defaultMode
+            job.queued = AppSettings.autoStart
+            jobs.append(job)
+            Task { await prepare(job) }
+        }
+        if selection == nil { selection = jobs.first?.id }
+        scheduleSave()
+    }
+
+    func remove(_ ids: Set<ConversionJob.ID>) {
+        jobs.removeAll { ids.contains($0.id) && !$0.status.isActive }
+        if let s = selection, !jobs.contains(where: { $0.id == s }) { selection = jobs.first?.id }
+        scheduleSave()
+    }
+
+    func clearFinished() {
+        remove(Set(jobs.filter {
+            if case .done = $0.status { return true }
+            return false
+        }.map(\.id)))
+    }
+
+    func retry(_ job: ConversionJob) {
+        guard job.probe != nil else {
+            job.status = .probing
+            Task { await prepare(job) }
+            return
+        }
+        job.status = .ready
+        autoStartIfWanted()
+    }
+
+    private func expand(_ urls: [URL]) -> [URL] {
+        var found: [URL] = []
+        let fm = FileManager.default
+        for url in urls {
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { continue }
+            if isDir.boolValue {
+                let e = fm.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
+                while let f = e?.nextObject() as? URL {
+                    if Self.isVideo(f) { found.append(f) }
+                }
+            } else if Self.isVideo(url) {
+                found.append(url)
+            }
+        }
+        return found.sorted {
+            $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+        }
+    }
+
+    // MARK: Probing and metadata
+
+    /// Drop → read the file → match metadata → ready (→ convert automatically if enabled).
+    func prepare(_ job: ConversionJob) async {
+        do {
+            let probe = try await ProbeResult.probe(job.sourceURL)
+            job.probe = probe
+            guard probe.video != nil || !probe.audio.isEmpty else {
+                job.status = .failed("No video or audio found in this file.")
+                return
+            }
+            if probe.video == nil { job.metadata.kind = .podcast }
+            job.loadTracks(from: probe)
+            // HDR details and interlacing (an idet pass when the field order is unknown).
+            job.hdr = await VideoAnalysis.hdr(of: job.sourceURL, probe: probe)
+            job.interlaced = await VideoAnalysis.isInterlaced(job.sourceURL, probe: probe)
+            if job.metadata.kind == .homeVideo, job.metadata.year.isEmpty {
+                job.metadata.year = Self.recordedYear(job.sourceURL, probe: probe)
+            }
+            RulesEngine.apply(to: job)
+            if probe.video != nil {
+                Task { job.thumbnailURL = await Thumbnailer.frame(of: job.sourceURL, at: probe.duration * 0.2) }
+            }
+        } catch {
+            job.status = .failed(error.localizedDescription)
+            return
+        }
+        if job.metadata.kind == .homeVideo {
+            job.lookupMessage = "Home video: type your own title and details in the Metadata drawer."
+        } else if job.metadata.kind.usesPodcastDirectory, AppSettings.autoLookup {
+            await lookup(job)
+        } else if AppSettings.autoLookup, hasLookupKey(for: job.metadata.kind) {
+            await lookup(job)
+        } else {
+            // Without a lookup we only have the file-name guess.
+            job.needsReview = hasLookupKey(for: job.metadata.kind)
+        }
+        job.status = .ready
+        scheduleSave()
+        autoStartIfWanted()
+    }
+
+    /// TMDb covers films and TV; TheTVDB covers TV only.
+    private func hasLookupKey(for kind: MediaKind) -> Bool {
+        !AppSettings.tmdbKey.isEmpty || (kind == .tvShow && !AppSettings.tvdbKey.isEmpty)
+    }
+
+    private func showKey(_ m: VideoMetadata) -> String { m.showName.lowercased() }
+
+    /// Automatic match from the file name.
+    func lookup(_ job: ConversionJob) async {
+        job.lookupMessage = nil
+        switch job.metadata.kind {
+        case .homeVideo:
+            job.needsReview = false
+            job.lookupMessage = "Home videos aren't looked up online. Type your own title and details."
+            return
+        case .podcast, .education:
+            await lookupPodcast(job)
+            return
+        case .movie, .tvShow:
+            break
+        }
+        guard hasLookupKey(for: job.metadata.kind) else {
+            job.lookupMessage = TMDbError.missingKey.localizedDescription
+            return
+        }
+        job.isLookingUp = true
+        defer { job.isLookingUp = false }
+
+        // A match you confirmed or picked before for this kind of file name.
+        if let saved = MatchMemory.lookup(job.sourceURL, kind: job.metadata.kind),
+           let m = try? await applyMatch(saved, to: job.metadata) {
+            job.metadata = m
+            job.candidates = []
+            job.needsReview = false
+            job.isMatched = true
+            job.matchSource = saved.source
+            if saved.kind == .tvShow { showMatches[showKey(job.metadata)] = saved }
+            return
+        }
+
+        if job.metadata.kind == .tvShow {
+            await lookupTV(job)
+            return
+        }
+        do {
+            let match = try await TMDbClient(key: AppSettings.tmdbKey).autoMatch(job.metadata)
+            job.metadata = match.metadata
+            job.candidates = match.candidates
+            job.needsReview = !match.certain
+            job.isMatched = true
+            job.matchSource = .tmdb
+            if !match.certain {
+                job.lookupMessage = "Best guess. Check it's the right film or choose another match."
+            }
+        } catch {
+            job.needsReview = true
+            job.lookupMessage = error.localizedDescription
+        }
+    }
+
+    private func isAvailable(_ source: MetadataSource) -> Bool {
+        source == .tmdb ? !AppSettings.tmdbKey.isEmpty : !AppSettings.tvdbKey.isEmpty
+    }
+
+    /// Applies a saved or chosen match from either service.
+    private func applyMatch(_ entry: MatchMemory.Entry, to m: VideoMetadata) async throws -> VideoMetadata {
+        switch (entry.source, entry.kind) {
+        case (.tvdb, _): return try await TVDBClient(key: AppSettings.tvdbKey).apply(seriesID: entry.id, to: m).0
+        case (.tmdb, .tvShow): return try await TMDbClient(key: AppSettings.tmdbKey).apply(showID: entry.id, to: m)
+        case (.tmdb, _): return try await TMDbClient(key: AppSettings.tmdbKey).apply(movieID: entry.id, to: m)
+        }
+    }
+
+    /// TV: asks the first source from Settings, and the other one when the first has no match or
+    /// doesn't know the episode.
+    private func lookupTV(_ job: ConversionJob) async {
+        let original = showKey(job.metadata)
+        let known = showMatches[original]
+        let order: [MetadataSource] = (AppSettings.tvShowSource == .tvdbFirst ? [.tvdb, .tmdb] : [.tmdb, .tvdb])
+            .filter(isAvailable)
+        var best: (match: TMDbMatch, source: MetadataSource)?
+        var lastError: Error?
+        for source in order {
+            do {
+                let knownID = known?.source == source ? known?.id : nil
+                let match: TMDbMatch
+                switch source {
+                case .tmdb: match = try await TMDbClient(key: AppSettings.tmdbKey).autoMatch(job.metadata, knownShowID: knownID)
+                case .tvdb: match = try await TVDBClient(key: AppSettings.tvdbKey).autoMatch(job.metadata, knownSeriesID: knownID)
+                }
+                if best == nil || (!(best?.match.episodeFound ?? false) && match.episodeFound) { best = (match, source) }
+                if match.episodeFound { break }
+            } catch {
+                lastError = error
+            }
+        }
+        guard let best else {
+            job.needsReview = true
+            job.lookupMessage = lastError?.localizedDescription ?? TMDbError.notFound(job.metadata.showName).localizedDescription
+            return
+        }
+        let match = best.match
+        job.metadata = match.metadata
+        job.candidates = match.candidates
+        job.needsReview = !match.certain || !match.episodeFound
+        job.isMatched = true
+        job.matchSource = best.source
+        if let id = match.showID, match.certain {
+            showMatches[original] = MatchMemory.Entry(source: best.source, id: id, kind: .tvShow)
+        }
+        if !match.episodeFound {
+            job.lookupMessage = "Found the show on \(best.source.label), but not season \(job.metadata.season) episode \(job.metadata.episode). Check the numbers."
+        } else if !match.certain {
+            job.lookupMessage = "Best guess. Check it's the right show or choose another match."
+        }
+    }
+
+    func lookupPodcast(_ job: ConversionJob) async {
+        job.isLookingUp = true
+        defer { job.isLookingUp = false }
+        do {
+            let match = try await PodcastClient().autoMatch(job.metadata, duration: job.probe?.duration ?? 0)
+            job.metadata = match.metadata
+            job.isMatched = true
+            job.needsReview = !match.certain
+            if !match.certain {
+                job.lookupMessage = "Best guess. Check it's the right podcast and episode, or choose another."
+            }
+        } catch {
+            job.needsReview = true
+            job.lookupMessage = error.localizedDescription
+        }
+    }
+
+    /// The year a home video was recorded: from the camera's creation_time tag, else the file date.
+    static func recordedYear(_ url: URL, probe: ProbeResult) -> String {
+        if let t = probe.format.tags?["creation_time"] ?? probe.format.tags?["com.apple.quicktime.creationdate"],
+           t.count >= 4, let y = Int(t.prefix(4)), y > 1970 {
+            return String(y)
+        }
+        if let date = (try? url.resourceValues(forKeys: [.creationDateKey]))?.creationDate {
+            return String(Calendar.current.component(.year, from: date))
+        }
+        return ""
+    }
+
+    /// A match you picked in the match picker. For TV, applies the same show to the
+    /// other episodes in the queue that had the same show name.
+    func choose(_ candidate: TMDbCandidate, for job: ConversionJob) async {
+        let parsedShow = showKey(job.metadata)
+        let entry = MatchMemory.Entry(source: candidate.source, id: candidate.id, kind: candidate.kind)
+        job.isLookingUp = true
+        defer { job.isLookingUp = false }
+        do {
+            var base = job.metadata
+            base.kind = candidate.kind
+            if candidate.source == .tvdb {
+                job.metadata = try await TVDBClient(key: AppSettings.tvdbKey).apply(seriesID: candidate.id, to: base).0
+            } else {
+                job.metadata = try await TMDbClient(key: AppSettings.tmdbKey).apply(candidate, to: base)
+            }
+            job.needsReview = false
+            job.isMatched = true
+            job.matchSource = candidate.source
+            job.lookupMessage = nil
+        } catch {
+            job.lookupMessage = error.localizedDescription
+            return
+        }
+        // Remember it, so the next file with this name pattern gets the same match.
+        MatchMemory.remember(job.sourceURL, entry: entry)
+        if candidate.kind == .tvShow {
+            showMatches[parsedShow] = entry
+            showMatches[showKey(job.metadata)] = entry
+            let siblings = jobs.filter {
+                $0.id != job.id && $0.metadata.kind == .tvShow && !$0.status.isActive
+                    && $0.needsReview && showKey($0.metadata) == parsedShow
+            }
+            for sibling in siblings {
+                sibling.isLookingUp = true
+                if let m = try? await applyMatch(entry, to: sibling.metadata) {
+                    sibling.metadata = m
+                    sibling.needsReview = false
+                    sibling.isMatched = true
+                    sibling.matchSource = candidate.source
+                    sibling.lookupMessage = nil
+                }
+                sibling.isLookingUp = false
+            }
+        }
+        scheduleSave()
+        autoStartIfWanted()
+    }
+
+    /// You've checked the details yourself; let it be processed (and remember the match).
+    func confirm(_ job: ConversionJob) {
+        job.needsReview = false
+        job.lookupMessage = nil
+        if job.isMatched, job.metadata.kind == .movie || job.metadata.kind == .tvShow {
+            let source = job.matchSource ?? .tmdb
+            let id = source == .tvdb ? job.metadata.tvdbID : job.metadata.tmdbID
+            if let id {
+                MatchMemory.remember(job.sourceURL, entry: MatchMemory.Entry(source: source, id: id, kind: job.metadata.kind))
+            }
+        }
+        scheduleSave()
+        autoStartIfWanted()
+    }
+
+    func lookupAll() {
+        for job in jobs where job.status == .ready {
+            Task { await lookup(job) }
+        }
+    }
+
+    // MARK: Converting
+
+    private func autoStartIfWanted() {
+        if AppSettings.autoStart { start(manual: false) }
+    }
+
+    /// Runs the encoding queue one job at a time, top to bottom. Automatic runs skip uncertain
+    /// matches (when "wait for me" is on); pressing Start runs everything you queued.
+    /// Pressing Start with an empty queue queues every ready video first.
+    func start(manual: Bool = true) {
+        if manual {
+            if queuedJobs.isEmpty { queueAll() }
+            for job in queuedJobs { job.needsReview = false }
+            stopRequested = false
+        }
+        guard !isRunning else { return }
+        isRunning = true
+        stopRequested = false
+        Task {
+            var done = 0
+            var failed = 0
+            while !stopRequested {
+                // Hold between jobs while paused.
+                while isPaused && !stopRequested {
+                    try? await Task.sleep(for: .milliseconds(300))
+                }
+                guard !stopRequested, let job = nextJob() else { break }
+                await convert(job)
+                switch job.status {
+                case .done: done += 1
+                case .failed: failed += 1
+                default: break
+                }
+            }
+            let finishedByItself = !stopRequested
+            isRunning = false
+            isPaused = false
+            updateDock()
+            scheduleSave()
+            if finishedByItself && done + failed > 0 {
+                Notifier.queueFinished(done: done, failed: failed)
+            }
+        }
+    }
+
+    private func nextJob() -> ConversionJob? {
+        let hold = AppSettings.holdUncertain
+        return orderedJobs.first { $0.queued && $0.status == .ready && !(hold && $0.needsReview) && !$0.isLookingUp }
+    }
+
+    /// Finishes the video being encoded, then stops the queue.
+    func stopAfterCurrent() {
+        stopRequested = true
+    }
+
+    /// Freezes the current encode where it is (no work is lost) and holds the queue.
+    func pause() {
+        guard isRunning, !isPaused else { return }
+        isPaused = true
+        runner?.suspend()
+        control?.setPaused(true)
+        updateDock()
+    }
+
+    /// Carries on from exactly where the encode was paused.
+    func resume() {
+        guard isPaused else { return }
+        isPaused = false
+        runner?.resume()
+        control?.setPaused(false)
+        updateDock()
+    }
+
+    func togglePause() { isPaused ? resume() : pause() }
+
+    func stop() {
+        stopRequested = true
+        if isPaused { runner?.resume() }
+        isPaused = false
+        control?.setPaused(false)
+        control?.cancel()
+        runner?.cancel()
+    }
+
+    func cancel(_ job: ConversionJob) {
+        switch job.status {
+        case .converting, .readingSubtitles, .copying: break
+        default: return
+        }
+        if isPaused { runner?.resume() }   // a frozen process can't receive the stop signal
+        control?.cancel()
+        runner?.cancel()
+    }
+
+    /// "SmoothFly" for /Volumes/SmoothFly/iTunes/Movies.
+    nonisolated static func volumeName(of url: URL) -> String {
+        if let name = try? url.resourceValues(forKeys: [.volumeNameKey]).volumeName, !name.isEmpty { return name }
+        return url.lastPathComponent
+    }
+
+    /// Local scratch folder used when the destination is a network drive.
+    static var localWorkFolder: URL {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        return caches.appendingPathComponent("MangoFlicks/Work", isDirectory: true)
+    }
+
+    private func convert(_ job: ConversionJob) async {
+        guard let probe = job.probe else { return }
+        guard let ffmpeg = FFmpegLocator.ffmpeg else {
+            job.status = .failed(FFmpegError.notInstalled.localizedDescription)
+            return
+        }
+        var settings = ConversionSettings.current()
+        settings.preset = job.effectivePreset
+        settings.profile = job.effectivePreset.profile
+        let destination = job.effectiveDestination
+        settings.outputFolder = destination
+        let fm = FileManager.default
+        job.notes = []
+        job.speed = ""
+        let control = JobControl()
+        control.setPaused(isPaused)
+        self.control = control
+        defer { self.control = nil }
+
+        guard VolumeInfo.isReachable(destination) else {
+            job.status = .failed("The destination folder \(destination.path) isn't connected. Connect the network drive and try again.")
+            return
+        }
+        guard fm.fileExists(atPath: job.sourceURL.path) else {
+            job.status = .failed("The original file can't be found. If it's on a network drive, connect it and try again.")
+            return
+        }
+
+        // Writing a big MP4 straight to a network share is slow and fragile (fast-start rewrites the
+        // whole file), so encode on this Mac and copy the finished file across.
+        let useLocalWork = AppSettings.encodeLocallyForNetwork && VolumeInfo.isNetwork(destination)
+        let workFolder = useLocalWork ? Self.localWorkFolder : destination
+        let scratch = fm.temporaryDirectory.appendingPathComponent("mangoflicks-\(UUID().uuidString)", isDirectory: true)
+
+        job.status = .converting(0)
+        updateDock()
+        var workFile: URL?
+        do {
+            try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+            try fm.createDirectory(at: workFolder, withIntermediateDirectories: true)
+            try fm.createDirectory(at: scratch, withIntermediateDirectories: true)
+
+            var artworkFile: URL?
+            if let art = try? await ArtworkFetcher.localFile(for: job.metadata.artworkURL) {
+                artworkFile = art.url
+                if art.isTemporary {
+                    let moved = scratch.appendingPathComponent(art.url.lastPathComponent)
+                    try? fm.moveItem(at: art.url, to: moved)
+                    artworkFile = moved
+                }
+            }
+
+            // Text subtitles to burn in are converted to .ass first, at a path that's safe in a filter.
+            var burnFile: URL?
+            if let burn = job.subtitles.first(where: { $0.include && $0.burnIn }), !burn.isImageBased {
+                let ass = scratch.appendingPathComponent("burn.ass")
+                var args = ["-hide_banner", "-y", "-nostdin", "-loglevel", "error"]
+                switch burn.source {
+                case .embedded(let index, _): args += ["-i", job.sourceURL.path, "-map", "0:\(index)"]
+                case .file(let url): args += ["-sub_charenc", "UTF-8", "-i", url.path]
+                }
+                args += ["-c:s", "ass", ass.path]
+                try await ProcessRunner(timeLimit: 600).run(ffmpeg, args)
+                burnFile = ass
+            }
+
+            var chaptersFile: URL?
+            if job.chaptersEdited {
+                let file = scratch.appendingPathComponent("chapters.txt")
+                try ConversionPlanner.writeChapters(job.chapters, duration: probe.duration, to: file)
+                chaptersFile = file
+            }
+
+            // Picture subtitles chosen for "Convert to text" are read with OCR first.
+            var subtitles = job.subtitles
+            let ocrTracks = subtitles.filter(\.willOCR)
+            for (n, track) in ocrTracks.enumerated() {
+                let count = Double(ocrTracks.count)
+                job.status = .readingSubtitles(Double(n) / count)
+                updateDock()
+                try await control.checkpoint()
+                let ocrRunner = ProcessRunner(stallTimeout: 120)
+                self.runner = ocrRunner
+                let result = try await SubtitleOCR.convert(
+                    track: track, source: job.sourceURL, probe: probe, folder: scratch, control: control,
+                    runner: ocrRunner
+                ) { p in
+                    Task { @MainActor in
+                        if case .readingSubtitles = job.status { job.status = .readingSubtitles((Double(n) + p) / count) }
+                        DockProgress.store?.updateDock()
+                    }
+                }
+                self.runner = nil
+                guard let i = subtitles.firstIndex(where: { $0.id == track.id }) else { continue }
+                let name = Languages.name(track.language) + (track.isForced ? " (forced)" : "")
+                if result.cueCount == 0 {
+                    subtitles.remove(at: i)
+                    job.notes.append("No text was found in the \(name) picture subtitles, so they were left out.")
+                } else {
+                    subtitles[i] = SubtitleTrack(source: .file(result.file), language: track.language, title: track.title,
+                                                 include: true, isDefault: track.isDefault, isForced: track.isForced)
+                    job.notes.append("\(name) picture subtitles were read into text (\(result.cueCount) lines).")
+                }
+            }
+            job.status = .converting(0)
+            updateDock()
+
+            let output = Self.uniqueURL(in: destination, base: job.metadata.outputBaseName,
+                                        ext: probe.video == nil ? "m4a" : "m4v")
+            let work = workFolder.appendingPathComponent(".mangoflicks-\(UUID().uuidString).m4v")
+            workFile = work
+
+            guard let plan = ConversionPlanner.plan(for: job, settings: settings, artworkFile: artworkFile,
+                                                    burnInTextFile: burnFile, chaptersFile: chaptersFile,
+                                                    subtitles: subtitles, output: work) else { return }
+            job.notes += plan.notes
+
+            // 1. Converting
+            let runner = ProcessRunner(stallTimeout: 120)
+            self.runner = runner
+            defer { self.runner = nil }
+            try await runner.run(ffmpeg, plan.arguments, onLine: Self.progressHandler(job: job, duration: probe.duration))
+
+            // 2. Tagging: cast and crew, then make sure the result is complete.
+            job.status = .tagging
+            updateDock()
+            let metadata = job.metadata
+            await Task.detached { MetadataPostProcessor.writeCastAndCrew(metadata, to: work) }.value
+            let check = try await ProbeResult.probe(work)
+            let tolerance = max(3, probe.duration * 0.02)
+            if probe.duration > 0, abs(check.duration - probe.duration) > tolerance {
+                throw FFmpegError.failed("The converted file is shorter than the original (\(Int(check.duration))s of \(Int(probe.duration))s). The original was left untouched.")
+            }
+            // Read the tags back to make sure the metadata really went in.
+            let missing = MetadataPostProcessor.missingTags(in: check, expected: metadata)
+            if !missing.isEmpty {
+                job.notes.append("Metadata check: \(missing.joined(separator: ", ")) didn't make it into the file.")
+            }
+
+            // 3. Optimizing: the file is already fast-start; move it into place (across the network if needed).
+            job.status = .copying(0)
+            job.speed = ""
+            updateDock()
+            if useLocalWork {
+                let staging = destination.appendingPathComponent(work.lastPathComponent)
+                job.copyTarget = Self.volumeName(of: destination)
+                try await FileCopier.copy(work, to: staging, then: output, control: control) { p in
+                    Task { @MainActor in
+                        guard case .copying = job.status else { return }
+                        job.status = .copying(p.fraction)
+                        job.speed = FileCopier.describe(p)
+                        DockProgress.store?.updateDock()
+                    }
+                }
+                job.speed = ""
+                try? fm.removeItem(at: work)
+            } else {
+                try fm.moveItem(at: work, to: output)
+            }
+            workFile = nil
+
+            // 4. Importing
+            var delivered = true
+            if job.addToTV || job.addToRemoteTV { job.status = .importing; updateDock() }
+            if job.addToTV {
+                do {
+                    try TVAppImporter.add(output)
+                    job.notes.append("Added to the TV app on this Mac.")
+                } catch {
+                    delivered = false
+                    job.notes.append(error.localizedDescription)
+                }
+            }
+            if job.addToRemoteTV {
+                do {
+                    try await TVAppImporter.sendToOtherMac(output, folder: AppSettings.remoteTVFolder)
+                    job.notes.append("Sent to the TV app on your other Mac.")
+                } catch {
+                    delivered = false
+                    job.notes.append(error.localizedDescription)
+                }
+            }
+
+            removeOriginalIfWanted(job, delivered: delivered)
+            job.status = .done(output)
+            Notifier.jobFinished(job, output: output)
+        } catch FFmpegError.cancelled {
+            job.status = .cancelled
+        } catch {
+            job.status = .failed(error.localizedDescription)
+            Notifier.jobFailed(job, reason: error.localizedDescription)
+        }
+        job.queued = false
+        self.runner = nil
+        if let workFile { try? fm.removeItem(at: workFile) }
+        try? fm.removeItem(at: scratch)
+        updateDock()
+        scheduleSave()
+    }
+
+    /// Overall queue progress on the Dock icon.
+    func updateDock() {
+        let active = jobs.filter { $0.status.isActive || ($0.queued && $0.status == .ready) }
+        guard isRunning, !active.isEmpty else {
+            DockProgress.set(nil)
+            return
+        }
+        let total = active.reduce(0.0) { sum, job in
+            switch job.status {
+            case .readingSubtitles(let p): return sum + p * 0.2
+            case .converting(let p): return sum + 0.2 + p * 0.7
+            case .tagging: return sum + 0.92
+            case .copying(let p): return sum + 0.92 + p * 0.06
+            case .importing: return sum + 0.98
+            default: return sum
+            }
+        }
+        DockProgress.set(total / Double(active.count), paused: isPaused)
+    }
+
+    /// Moves the original (and the subtitle files beside it) to the Trash, if this video asks for it.
+    /// Only after the new file was checked complete and, when TV import is on, added. Originals are
+    /// never deleted outright, and the Trash is never emptied, so they can be put back.
+    private func removeOriginalIfWanted(_ job: ConversionJob, delivered: Bool) {
+        guard job.trashOriginal else { return }
+        guard delivered else {
+            job.notes.append("Original kept because adding to the TV app didn't work.")
+            return
+        }
+        let files = [job.sourceURL] + ConversionPlanner.externalSubtitles(for: job.sourceURL).map(\.0)
+        let fm = FileManager.default
+        var trashed = 0
+        var failure: Error?
+        for file in files {
+            do {
+                try fm.trashItem(at: file, resultingItemURL: nil)
+                trashed += 1
+            } catch {
+                if file == job.sourceURL { failure = error; break }
+            }
+        }
+        if let failure {
+            if VolumeInfo.isNetwork(job.sourceURL) {
+                job.notes.append("This network drive has no Trash, so the original was kept.")
+            } else {
+                job.notes.append("Couldn't move the original to the Trash, so it was kept: \(failure.localizedDescription)")
+            }
+        } else if trashed > 0 {
+            job.notes.append(trashed > 1 ? "Original and its subtitle files moved to the Trash (the Trash isn't emptied)."
+                                         : "Original moved to the Trash (the Trash isn't emptied).")
+        }
+    }
+
+    nonisolated static func progressHandler(job: ConversionJob, duration: Double) -> (String) -> Void {
+        return { line in
+            if line.hasPrefix("out_time_us=") {
+                let micro = Double(line.dropFirst("out_time_us=".count)) ?? 0
+                guard duration > 0, micro > 0 else { return }
+                let p = min(1, micro / 1_000_000 / duration)
+                Task { @MainActor in
+                    if case .converting = job.status { job.status = .converting(p) }
+                    DockProgress.store?.updateDock()
+                }
+            } else if line.hasPrefix("speed=") {
+                let speed = line.dropFirst("speed=".count).trimmingCharacters(in: .whitespaces)
+                Task { @MainActor in job.speed = speed == "N/A" ? "" : speed }
+            }
+        }
+    }
+
+    static func uniqueURL(in folder: URL, base: String, ext: String = "m4v") -> URL {
+        let safe = base
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: " -")
+            .trimmingCharacters(in: .whitespaces)
+        var url = folder.appendingPathComponent(safe + "." + ext)
+        var n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = folder.appendingPathComponent("\(safe) \(n).\(ext)")
+            n += 1
+        }
+        return url
+    }
+
+    // MARK: Watch folders
+
+    /// Starts (or stops) polling the watch folders, based on Settings.
+    func restartWatching() {
+        watchTask?.cancel()
+        watchTask = nil
+        lastSizes = [:]
+        guard AppSettings.watchEnabled, !AppSettings.watchFolders.isEmpty else { return }
+        watchTask = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.scanWatchFolders()
+                try? await Task.sleep(for: .seconds(20))
+            }
+        }
+    }
+
+    private func scanWatchFolders() {
+        var seen = AppSettings.watchSeen
+        var found: [URL] = []
+        let fm = FileManager.default
+        let output = AppSettings.outputFolder.standardizedFileURL.path
+        for path in AppSettings.watchFolders {
+            let folder = URL(fileURLWithPath: path, isDirectory: true)
+            guard VolumeInfo.isReachable(folder),
+                  let e = fm.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey],
+                                        options: [.skipsHiddenFiles, .skipsPackageDescendants])
+            else { continue }
+            while let file = e.nextObject() as? URL {
+                let p = file.standardizedFileURL.path
+                guard Self.isVideo(file), !seen.contains(p), !p.hasPrefix(output + "/"),
+                      !jobs.contains(where: { $0.sourceURL.standardizedFileURL.path == p })
+                else { continue }
+                let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                // Only pick up files that have stopped growing (finished downloading or copying).
+                if size > 0, lastSizes[p] == size {
+                    found.append(file)
+                    seen.insert(p)
+                    lastSizes[p] = nil
+                } else {
+                    lastSizes[p] = size
+                }
+            }
+        }
+        if !found.isEmpty {
+            AppSettings.watchSeen = seen
+            add(urls: found)
+        }
+    }
+}
+
+/// Writes the iTunes "iTunMOVI" atom (cast, directors) that ffmpeg can't write itself.
+/// Uses AtomicParsley if it's installed (`brew install atomicparsley`); skipped otherwise.
+enum MetadataPostProcessor {
+    /// Lists the important tags that are missing from a finished file.
+    static func missingTags(in probe: ProbeResult, expected m: VideoMetadata) -> [String] {
+        let tags = Dictionary((probe.format.tags ?? [:]).map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { a, _ in a })
+        var missing: [String] = []
+        if (tags["title"] ?? "").isEmpty { missing.append("title") }
+        if !m.year.isEmpty, (tags["date"] ?? "").isEmpty { missing.append("year") }
+        if !m.genre.isEmpty, (tags["genre"] ?? "").isEmpty { missing.append("genre") }
+        if !m.overview.isEmpty, (tags["description"] ?? tags["synopsis"] ?? "").isEmpty { missing.append("description") }
+        if m.kind == .tvShow {
+            if (tags["show"] ?? "").isEmpty { missing.append("show name") }
+            if (tags["season_number"] ?? "").isEmpty { missing.append("season") }
+            if (tags["episode_sort"] ?? "").isEmpty { missing.append("episode number") }
+        }
+        if m.artworkURL != nil, !probe.streams.contains(where: \.isAttachedPicture) { missing.append("artwork") }
+        return missing
+    }
+
+    static func writeCastAndCrew(_ m: VideoMetadata, to file: URL) {
+        guard !m.cast.isEmpty || !m.director.isEmpty,
+              let tool = FFmpegLocator.find("AtomicParsley") else { return }
+
+        func people(_ list: String) -> [[String: String]] {
+            list.split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+                .map { ["name": $0] }
+        }
+        var plist: [String: Any] = [:]
+        if !m.cast.isEmpty { plist["cast"] = people(m.cast) }
+        if !m.director.isEmpty { plist["directors"] = people(m.director) }
+        guard let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0),
+              let xml = String(data: data, encoding: .utf8) else { return }
+
+        let p = Process()
+        p.executableURL = tool
+        p.arguments = [file.path, "--rDNSatom", xml, "name=iTunMOVI", "domain=com.apple.iTunes", "--overWrite"]
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try? p.run()
+        p.waitUntilExit()
+    }
+}
+
+/// A section of the queue: one TV show (episodes in order), or all films, or all home videos.
+struct QueueGroup: Identifiable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let kind: MediaKind?
+    let jobs: [ConversionJob]
+}

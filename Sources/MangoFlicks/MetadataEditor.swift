@@ -1,0 +1,883 @@
+import SwiftUI
+import AVKit
+import UniformTypeIdentifiers
+
+// The tool drawers: the right-hand inspector (Metadata, Output, Tracks, Chapters) and the left-hand Preview.
+
+struct InspectorDrawer: View {
+    @Environment(QueueStore.self) private var store
+    let tab: InspectorTab
+    let close: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label(tab.label, systemImage: tab.symbol).font(.title3.weight(.semibold))
+                Spacer()
+                Button(action: close) { Image(systemName: "xmark").font(.caption.weight(.bold)) }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Close the drawer")
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 16)
+            .padding(.bottom, 10)
+
+            if let job = store.selectedJob {
+                ScrollView {
+                    VStack(spacing: 12) {
+                        switch tab {
+                        case .metadata: MetadataInspector(job: job)
+                        case .output: OutputInspector(job: job)
+                        case .tracks: TracksInspector(job: job)
+                        case .chapters: ChaptersInspector(job: job)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 14)
+                }
+                .scrollContentBackground(.hidden)
+                .id(job.id)
+            } else {
+                ContentUnavailableView("No Video Selected", systemImage: tab.symbol,
+                                       description: Text("Select a video in the queue to see its \(tab.label.lowercased())."))
+                    .frame(maxHeight: .infinity)
+            }
+        }
+        .textFieldStyle(.roundedBorder)
+    }
+}
+
+// MARK: - Metadata
+
+struct MetadataInspector: View {
+    @Environment(QueueStore.self) private var store
+    @Bindable var job: ConversionJob
+
+    var body: some View {
+        ArtworkWell(job: job)
+
+        GlassSection("Match") {
+            HStack(spacing: 8) {
+                if job.isLookingUp {
+                    ProgressView().controlSize(.small)
+                    Text("Looking up…").foregroundStyle(.secondary)
+                } else if job.isMatched {
+                    Image(systemName: job.needsReview ? "questionmark.circle.fill" : "checkmark.seal.fill")
+                        .foregroundStyle(job.needsReview ? .orange : .green)
+                    Text(job.needsReview ? "Check this match"
+                         : job.metadata.kind.usesPodcastDirectory ? "Matched in Apple Podcasts"
+                         : "Matched on \((job.matchSource ?? .tmdb).label)")
+                } else {
+                    Image(systemName: "doc.text").foregroundStyle(.secondary)
+                    Text(job.lookupMessage ?? "Using the file name")
+                        .foregroundStyle(.secondary).lineLimit(2)
+                }
+                Spacer()
+            }
+            .font(.callout)
+            HStack {
+                switch job.metadata.kind {
+                case .homeVideo:
+                    EmptyView()
+                case .podcast:
+                    Button("Find Podcast…") { store.matchPickerJob = job }
+                case .education:
+                    Button("Find Course…") { store.matchPickerJob = job }
+                case .movie, .tvShow:
+                    Button("Choose Match…") { store.matchPickerJob = job }
+                }
+                if job.metadata.kind != .homeVideo {
+                    Button("Look Up Again") { Task { await store.lookup(job) } }
+                }
+                if job.needsReview { Button("Looks Right") { store.confirm(job) } }
+            }
+            .controlSize(.small)
+            .glassButton()
+        }
+
+        GlassSection("Details") {
+            FieldRow("Kind") {
+                Picker("Kind", selection: $job.metadata.kind) {
+                    ForEach(MediaKind.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) }
+                }
+                .labelsHidden()
+            }
+            switch job.metadata.kind {
+            case .tvShow:
+                FieldRow("Show") { TextField("Show", text: $job.metadata.showName) }
+                FieldRow("Season") {
+                    Stepper(value: $job.metadata.season, in: 0...999) { Text("\(job.metadata.season)").monospacedDigit() }
+                }
+                FieldRow("Episode") {
+                    Stepper(value: $job.metadata.episode, in: 0...9999) { Text("\(job.metadata.episode)").monospacedDigit() }
+                }
+                FieldRow("Episode title") { TextField("Title", text: $job.metadata.title) }
+                FieldRow("Network") { TextField("Network", text: $job.metadata.network) }
+            case .podcast, .education:
+                let edu = job.metadata.kind == .education
+                FieldRow(edu ? "Course" : "Podcast") { TextField(edu ? "Course" : "Podcast", text: $job.metadata.showName) }
+                FieldRow(edu ? "Lesson" : "Episode") {
+                    Stepper(value: $job.metadata.episode, in: 0...99999) { Text("\(job.metadata.episode)").monospacedDigit() }
+                }
+                FieldRow("Title") { TextField("Title", text: $job.metadata.title) }
+                FieldRow(edu ? "Teacher" : "Author") { TextField("Author", text: $job.metadata.network) }
+            case .movie:
+                FieldRow("Title") { TextField("Title", text: $job.metadata.title) }
+            case .homeVideo:
+                FieldRow("Title") { TextField("e.g. Summer in Lisbon", text: $job.metadata.title) }
+            }
+            FieldRow(job.metadata.kind == .homeVideo ? "Year filmed" : "Year") { TextField("Year", text: $job.metadata.year) }
+            FieldRow("Genre") { TextField("Genre", text: $job.metadata.genre) }
+            FieldRow("Comments") { TextField("Optional", text: $job.metadata.comment) }
+            Text("Saved as “\(job.metadata.outputBaseName).\(job.probe?.video == nil && job.probe != nil ? "m4a" : "m4v")”")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+
+        if job.metadata.kind == .movie || job.metadata.kind == .tvShow {
+            GlassSection("People") {
+                FieldRow("Cast") { TextField("Comma separated", text: $job.metadata.cast) }
+                FieldRow("Director") { TextField("Director", text: $job.metadata.director) }
+            }
+        }
+
+        GlassSection("Description") {
+            TextEditor(text: $job.metadata.overview)
+                .font(.callout)
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: 110)
+                .padding(6)
+                .background(.background.opacity(0.4), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+
+        if !job.notes.isEmpty || !job.appliedRules.isEmpty {
+            GlassSection("Notes") {
+                ForEach(job.appliedRules, id: \.self) { Label($0, systemImage: "wand.and.stars").font(.caption) }
+                ForEach(job.notes, id: \.self) { Label($0, systemImage: "info.circle").font(.caption) }
+            }
+        }
+    }
+}
+
+/// Drag-and-drop artwork well with buttons to browse online variations or pick a file.
+struct ArtworkWell: View {
+    @Environment(QueueStore.self) private var store
+    @Bindable var job: ConversionJob
+    static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "heic", "webp", "tif", "tiff"]
+
+    var body: some View {
+        GlassSection("Artwork", trailing: {
+            Text(artStyleName).font(.caption).foregroundStyle(.secondary)
+        }) {
+            ArtworkView(url: job.metadata.artworkURL, kind: job.metadata.kind)
+                .frame(height: 210)
+                .frame(maxWidth: .infinity)
+                .artworkDrop(job, cornerRadius: 10)
+                .help("Drop an image file, or an image dragged from your browser, to use it as the artwork")
+            HStack {
+                Button {
+                    store.artworkBrowserJob = job
+                } label: {
+                    Label("Browse Variations…", systemImage: "photo.on.rectangle.angled")
+                }
+                .disabled(job.metadata.tmdbID == nil && job.metadata.tvdbID == nil)
+                Button("Choose File…") { chooseFile() }
+                Spacer()
+                if job.metadata.artworkURL != nil {
+                    Button { job.metadata.artworkURL = nil } label: { Image(systemName: "trash") }
+                        .help("Remove the artwork")
+                }
+            }
+            .controlSize(.small)
+            .glassButton()
+        }
+    }
+
+    private var artStyleName: String {
+        job.metadata.kind == .tvShow ? AppSettings.tvArtStyle.label : AppSettings.movieArtStyle.label
+    }
+
+    private func chooseFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose an image to use as the artwork"
+        if panel.runModal() == .OK, let url = panel.url { job.metadata.artworkURL = url }
+    }
+}
+
+// MARK: - Output
+
+struct OutputInspector: View {
+    @Bindable var job: ConversionJob
+    @AppStorage(AppSettings.Key.useHardware) private var useHardware = true
+    @AppStorage(AppSettings.Key.remoteTVFolder) private var remoteFolder = ""
+    @AppStorage(AppSettings.Key.deinterlace) private var deinterlace = DeinterlaceMode.automatic.rawValue
+
+    var body: some View {
+        GlassSection("Processing") {
+            Picker("Mode", selection: $job.mode) {
+                ForEach(ProcessingMode.allCases) { Text($0.label).tag($0) }
+            }
+            .labelsHidden()
+            .pickerStyle(.radioGroup)
+            Text(job.mode.explanation).font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        GlassSection("Encoding") {
+            FieldRow("Preset") {
+                Picker("Preset", selection: $job.presetOverride) {
+                    Text("Default (\(AppSettings.preset.label))").tag(ConversionPreset?.none)
+                    Divider()
+                    ForEach(ConversionPreset.allCases) { Text($0.label).tag(Optional($0)) }
+                }
+                .labelsHidden()
+            }
+            .disabled(job.mode != .convert)
+            Text(job.effectivePreset.explanation).font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Toggle("Use hardware encoding (faster)", isOn: $useHardware)
+                .disabled(job.mode != .convert)
+        }
+
+        if job.probe?.video != nil {
+            GlassSection("Picture") {
+                FieldRow("Deinterlace") {
+                    Picker("Deinterlace", selection: $job.deinterlaceOverride) {
+                        Text("Default (\((DeinterlaceMode(rawValue: deinterlace) ?? .automatic).label))").tag(DeinterlaceMode?.none)
+                        Divider()
+                        ForEach(DeinterlaceMode.allCases) { Text($0.label).tag(Optional($0)) }
+                    }
+                    .labelsHidden()
+                }
+                .disabled(job.mode != .convert)
+                Text(job.interlaced
+                     ? (job.shouldDeinterlace ? "This video is interlaced, so it's deinterlaced while re-encoding." : "This video is interlaced, but deinterlacing is off.")
+                     : (job.shouldDeinterlace ? "This video looks progressive, but it will be deinterlaced anyway." : "This video is progressive (not interlaced)."))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let hdr = job.hdr {
+                    FieldRow("HDR") {
+                        HStack { VideoBadges(job: job) }
+                    }
+                    Text(hdrExplanation(hdr))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+
+        GlassSection("Summary") {
+            if let probe = job.probe {
+                FieldRow("Source") { Text(probe.sourceSummary).font(.callout) }
+            }
+            FieldRow("Output") {
+                Text(job.metadata.outputBaseName + ".m4v").font(.callout).lineLimit(2)
+            }
+            FieldRow("Subtitles") {
+                let soft = job.subtitles.filter { $0.include && !$0.burnIn && !$0.isImageBased }.count
+                let ocr = job.subtitles.filter(\.willOCR).count
+                let burned = job.subtitles.contains { $0.burnIn }
+                Text("\(soft + ocr) track\(soft + ocr == 1 ? "" : "s")\(ocr > 0 ? " (\(ocr) by OCR)" : "")\(burned ? " + 1 burned in" : "")").font(.callout)
+            }
+            FieldRow("Audio") {
+                let n = job.audio.filter(\.include).count
+                Text("\(n) track\(n == 1 ? "" : "s")").font(.callout)
+            }
+        }
+
+        GlassSection("Destination") {
+            FieldRow("Folder") {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 4) {
+                        if VolumeInfo.isNetwork(job.effectiveDestination) {
+                            Image(systemName: "network").foregroundStyle(.secondary)
+                        }
+                        Text(job.effectiveDestination.path)
+                            .font(.callout).lineLimit(2).truncationMode(.middle)
+                    }
+                    HStack {
+                        Button("Choose…") { chooseFolder() }
+                        if job.destinationOverride != nil {
+                            Button("Use Default") { job.destinationOverride = nil }
+                        }
+                    }
+                    .controlSize(.small)
+                    .glassButton()
+                }
+            }
+            Toggle("Add to the TV app on this Mac", isOn: $job.addToTV)
+            Toggle("Add to the TV app on another Mac", isOn: $job.addToRemoteTV)
+                .disabled(remoteFolder.isEmpty)
+            if remoteFolder.isEmpty {
+                Text("Set the other Mac's shared folder in Settings › TV App.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Toggle("Move original to Trash when done", isOn: $job.trashOriginal)
+            Text("Only after the new file has been checked to be complete\(job.addToTV || job.addToRemoteTV ? " and added to the TV app" : ""). Subtitle files beside it go too. MangoFlicks never empties the Trash, so you can put it back.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func hdrExplanation(_ hdr: HDRInfo) -> String {
+        switch hdr.format {
+        case .hdr10, .hlg:
+            return "Kept: copied as it is, or re-encoded as HEVC 10-bit with its colour information (even if the preset says H.264)."
+        case .dolbyVision:
+            if hdr.isDVProfile7 {
+                return "Profile 7 (dual layer, from Blu-ray) doesn't play in the TV app, so only its HDR10 base layer is kept."
+            }
+            if hdr.isDVProfile5 {
+                return "Kept when the video is copied as it is. Resizing, burning in or deinterlacing re-encodes it, which can shift the colours."
+            }
+            return "Kept when the video is copied as it is; a re-encode keeps the HDR10 or HLG picture underneath."
+        }
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = job.effectiveDestination
+        panel.message = "Choose where to save this video"
+        if panel.runModal() == .OK, let url = panel.url { job.destinationOverride = url }
+    }
+}
+
+// MARK: - Tracks
+
+struct TracksInspector: View {
+    @Environment(QueueStore.self) private var store
+    @Bindable var job: ConversionJob
+    @State private var targeted = false
+
+    var body: some View {
+        if let v = job.probe?.video {
+            GlassSection("Video") {
+                Label("\(v.codec.uppercased()) · \(v.width ?? 0)×\(v.height ?? 0)\(v.isTenBit ? " · 10-bit" : "")",
+                      systemImage: "film")
+                    .font(.callout)
+                if job.hdr != nil || job.interlaced {
+                    HStack(spacing: 6) { VideoBadges(job: job) }
+                }
+                if let hdr = job.hdr, hdr.masterDisplay != nil || hdr.maxCLL != nil {
+                    Text("Mastering display and light levels are carried over\(hdr.maxCLL.map { " (MaxCLL, MaxFALL: \($0))" } ?? "").")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+        }
+
+        GlassSection("Audio") {
+            if job.audio.isEmpty {
+                Text("No audio tracks").font(.callout).foregroundStyle(.secondary)
+            }
+            ForEach($job.audio) { $track in
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle(isOn: $track.include) {
+                        Text("\(Languages.name(track.language)) · \(track.codec.uppercased()) · \(channelName(track.channels))")
+                            .font(.callout.weight(.medium))
+                    }
+                    if track.include {
+                        HStack {
+                            LanguagePicker(code: $track.language)
+                            if track.channels > 2 {
+                                Toggle("Keep 5.1 surround", isOn: $track.surround).font(.caption)
+                            }
+                        }
+                        .padding(.leading, 20)
+                    }
+                }
+                if track.id != job.audio.last?.id { Divider() }
+            }
+        }
+
+        GlassSection("Subtitles", trailing: {
+            Menu {
+                Button("Add Subtitle File…") { addFiles() }
+                Button("Search Online…") { store.subtitleSearchJob = job }
+                Button("Create with AI…") { store.aiSubtitlesJob = job }
+                Button("Study Subtitles…") { store.studySubtitlesJob = job }
+            } label: {
+                Image(systemName: "plus")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+        }) {
+            if job.subtitles.isEmpty {
+                Text("No subtitles yet. Drop .srt, .ass, .vtt or .sup files here, or search online.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            ForEach($job.subtitles) { $track in
+                SubtitleRow(track: $track,
+                            setDefault: { setDefault(track.id) },
+                            setBurnIn: { on in setBurnIn(track.id, on) },
+                            remove: { job.subtitles.removeAll { $0.id == track.id } })
+                if track.id != job.subtitles.last?.id { Divider() }
+            }
+            HStack {
+                Button("Add File…") { addFiles() }
+                Button {
+                    store.subtitleSearchJob = job
+                } label: {
+                    Label("Search Online…", systemImage: "magnifyingglass")
+                }
+            }
+            .controlSize(.small)
+            .glassButton()
+            HStack {
+                Button {
+                    store.aiSubtitlesJob = job
+                } label: {
+                    Label("Create with AI…", systemImage: "waveform.badge.mic")
+                }
+                .disabled(job.audio.isEmpty)
+                Button {
+                    store.studySubtitlesJob = job
+                } label: {
+                    Label("Study…", systemImage: "character.book.closed")
+                }
+                .disabled(job.subtitles.allSatisfy(\.isImageBased))
+            }
+            .controlSize(.small)
+            .glassButton()
+        }
+        .overlay {
+            if targeted {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [8, 5]))
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            let subs = urls.filter { SubtitleTrack.fileExtensions.contains($0.pathExtension.lowercased()) }
+            guard !subs.isEmpty else { return false }
+            job.addSubtitleFiles(subs)
+            return true
+        } isTargeted: { targeted = $0 }
+    }
+
+    private func channelName(_ n: Int) -> String {
+        switch n {
+        case 1: return "Mono"
+        case 2: return "Stereo"
+        case 6: return "5.1"
+        case 8: return "7.1"
+        default: return "\(n) ch"
+        }
+    }
+
+    private func setDefault(_ id: UUID) {
+        for i in job.subtitles.indices {
+            job.subtitles[i].isDefault = job.subtitles[i].id == id ? !job.subtitles[i].isDefault : false
+        }
+    }
+
+    /// Only one subtitle track can be burned into the picture.
+    private func setBurnIn(_ id: UUID, _ on: Bool) {
+        for i in job.subtitles.indices {
+            job.subtitles[i].burnIn = on && job.subtitles[i].id == id
+            if job.subtitles[i].burnIn { job.subtitles[i].include = true }
+        }
+    }
+
+    private func addFiles() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = SubtitleTrack.fileExtensions.compactMap { UTType(filenameExtension: $0) }
+        panel.allowsMultipleSelection = true
+        panel.directoryURL = job.sourceURL.deletingLastPathComponent()
+        panel.message = "Choose subtitle files (.srt, .ass, .ssa, .vtt or .sup)"
+        if panel.runModal() == .OK { job.addSubtitleFiles(panel.urls) }
+    }
+}
+
+struct SubtitleRow: View {
+    @Binding var track: SubtitleTrack
+    let setDefault: () -> Void
+    let setBurnIn: (Bool) -> Void
+    let remove: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Toggle(isOn: $track.include) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(track.title.isEmpty ? Languages.name(track.language) : track.title)
+                            .font(.callout.weight(.medium))
+                        Text(track.sourceLabel).font(.caption2).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                }
+                Spacer()
+                if case .file = track.source {
+                    Button(action: remove) { Image(systemName: "minus.circle") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                        .help("Remove this subtitle file")
+                }
+            }
+            if track.include {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        LanguagePicker(code: $track.language)
+                        TextField("Name", text: $track.title).controlSize(.small)
+                    }
+                    if track.isImageBased {
+                        Picker("Picture subtitles", selection: pictureMode) {
+                            if track.canOCR { Text("Convert to text (OCR)").tag(PictureMode.ocr) }
+                            Text("Burn into the picture").tag(PictureMode.burnIn)
+                            Text("Leave out").tag(PictureMode.leaveOut)
+                        }
+                        .labelsHidden()
+                        .controlSize(.small)
+                        .fixedSize()
+                    }
+                    HStack(spacing: 12) {
+                        Toggle("Default", isOn: Binding(get: { track.isDefault }, set: { _ in setDefault() }))
+                            .disabled(track.burnIn || (track.isImageBased && !track.willOCR))
+                        Toggle("Forced", isOn: $track.isForced)
+                            .disabled(track.burnIn || (track.isImageBased && !track.willOCR))
+                        if !track.isImageBased {
+                            Toggle("Burn in", isOn: Binding(get: { track.burnIn }, set: { setBurnIn($0) }))
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+                    if track.isImageBased {
+                        Text(pictureMode.wrappedValue.explanation)
+                            .font(.caption2).foregroundStyle(pictureMode.wrappedValue == .leaveOut ? .orange : .secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.leading, 20)
+            }
+        }
+    }
+}
+
+/// What happens to a picture-based (PGS, VobSub, DVB) subtitle track.
+enum PictureMode: Hashable {
+    case ocr, burnIn, leaveOut
+    var explanation: String {
+        switch self {
+        case .ocr: return "Read into a text track with OCR while the video is converted (“Reading subtitles…”). Check the result: OCR can misread the odd word."
+        case .burnIn: return "Drawn into the picture, so it's always on. Needs a re-encode."
+        case .leaveOut: return "Picture subtitles can't go into an .m4v as they are, so this track is left out."
+        }
+    }
+}
+
+extension SubtitleRow {
+    var pictureMode: Binding<PictureMode> {
+        Binding(
+            get: { track.burnIn ? .burnIn : (track.ocr && track.canOCR ? .ocr : .leaveOut) },
+            set: { mode in
+                switch mode {
+                case .ocr:
+                    track.ocr = true
+                    if track.burnIn { setBurnIn(false) }
+                case .burnIn:
+                    track.ocr = false
+                    setBurnIn(true)
+                case .leaveOut:
+                    track.ocr = false
+                    if track.burnIn { setBurnIn(false) }
+                }
+            }
+        )
+    }
+}
+
+struct LanguagePicker: View {
+    @Binding var code: String
+
+    var body: some View {
+        Picker("Language", selection: $code) {
+            if !Languages.common.contains(code) { Text(Languages.name(code)).tag(code) }
+            ForEach(Languages.common, id: \.self) { Text(Languages.name($0)).tag($0) }
+        }
+        .labelsHidden()
+        .controlSize(.small)
+        .frame(maxWidth: 140)
+    }
+}
+
+// MARK: - Chapters
+
+struct ChaptersInspector: View {
+    @Bindable var job: ConversionJob
+
+    private var duration: Double { job.probe?.duration ?? 0 }
+
+    var body: some View {
+        GlassSection("Chapters", trailing: {
+            Menu {
+                Button("Add Chapter") { add() }
+                Divider()
+                ForEach([5, 10, 15], id: \.self) { mins in
+                    Button("Make a Chapter Every \(mins) Minutes") { generate(every: Double(mins) * 60) }
+                }
+                Divider()
+                Button("Remove All Chapters", role: .destructive) {
+                    job.chapters = []
+                    job.chaptersEdited = true
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+        }) {
+            if job.chapters.isEmpty {
+                Text("This video has no chapters. Add them here and they'll show in the TV app.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            ForEach(Array(job.chapters.enumerated()), id: \.element.id) { index, chapter in
+                ChapterRow(number: index + 1, chapter: chapter) { updated in
+                    if let i = job.chapters.firstIndex(where: { $0.id == chapter.id }) {
+                        job.chapters[i] = updated
+                        job.chapters.sort { $0.start < $1.start }
+                        job.chaptersEdited = true
+                    }
+                } remove: {
+                    job.chapters.removeAll { $0.id == chapter.id }
+                    job.chaptersEdited = true
+                }
+            }
+            Button {
+                add()
+            } label: {
+                Label("Add Chapter", systemImage: "plus")
+            }
+            .controlSize(.small)
+            .glassButton()
+        }
+    }
+
+    private func add() {
+        let last = job.chapters.last?.start ?? -300
+        var start = last + 300
+        if duration > 0 { start = min(start, max(0, duration - 1)) }
+        job.chapters.append(ChapterMark(start: max(0, start), title: "Chapter \(job.chapters.count + 1)"))
+        job.chapters.sort { $0.start < $1.start }
+        job.chaptersEdited = true
+    }
+
+    private func generate(every step: Double) {
+        guard duration > 0 else { return }
+        job.chapters = stride(from: 0.0, to: duration, by: step).enumerated().map {
+            ChapterMark(start: $0.element, title: "Chapter \($0.offset + 1)")
+        }
+        job.chaptersEdited = true
+    }
+}
+
+struct ChapterRow: View {
+    let number: Int
+    let chapter: ChapterMark
+    let update: (ChapterMark) -> Void
+    let remove: () -> Void
+    @State private var time = ""
+    @State private var title = ""
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("\(number)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 20)
+            TextField("0:00:00", text: $time)
+                .font(.callout.monospacedDigit())
+                .frame(width: 78)
+                .onSubmit(commit)
+            TextField("Title", text: $title)
+                .onSubmit(commit)
+            Button(action: remove) { Image(systemName: "minus.circle") }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+        }
+        .onAppear { time = chapter.timecode; title = chapter.title }
+        .onChange(of: chapter) { _, c in time = c.timecode; title = c.title }
+        .onChange(of: title) { _, _ in if title != chapter.title { commitTitle() } }
+    }
+
+    private func commit() {
+        var c = chapter
+        if let t = ChapterMark.parse(time) { c.start = t } else { time = chapter.timecode }
+        c.title = title
+        update(c)
+    }
+
+    private func commitTitle() {
+        var c = chapter
+        c.title = title
+        update(c)
+    }
+}
+
+// MARK: - Preview drawer (left)
+
+struct PreviewDrawer: View {
+    @Environment(QueueStore.self) private var store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Preview", systemImage: "play.rectangle").font(.title3.weight(.semibold))
+                .padding(.horizontal, 6)
+            if let job = store.selectedJob {
+                PreviewPlayer(job: job).id(job.id)
+            } else {
+                ContentUnavailableView("No Video Selected", systemImage: "play.rectangle",
+                                       description: Text("Select a video to preview it."))
+                    .frame(maxHeight: .infinity)
+            }
+        }
+        .padding(12)
+    }
+}
+
+struct PreviewPlayer: View {
+    let job: ConversionJob
+    @State private var player: AVPlayer?
+    @State private var playable = false
+    @State private var checked = false
+    @State private var position: Double = 0.2
+    @State private var frame: URL?
+    @State private var loadingFrame = false
+
+    private var url: URL {
+        if case .done(let out) = job.status { return out }
+        return job.sourceURL
+    }
+    private var duration: Double { job.probe?.duration ?? 0 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.black)
+                if playable, let player {
+                    PlayerView(player: player)
+                } else if let frame {
+                    RemoteImage(url: frame).aspectRatio(contentMode: .fit)
+                } else if checked {
+                    Image(systemName: "film").font(.largeTitle).foregroundStyle(.secondary)
+                } else {
+                    ProgressView()
+                }
+                if loadingFrame { ProgressView().controlSize(.small) }
+            }
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+            if !playable && checked && duration > 0 {
+                VStack(alignment: .leading, spacing: 4) {
+                    Slider(value: $position, in: 0...1) { editing in
+                        if !editing { Task { await loadFrame() } }
+                    }
+                    HStack {
+                        Text(timecode(position * duration)).monospacedDigit()
+                        Spacer()
+                        Text("Frame preview (this format can't play directly)")
+                    }
+                    .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+
+            GlassSection(isOutput ? "Converted File" : "Source") {
+                Text(url.lastPathComponent).font(.callout.weight(.medium)).lineLimit(2)
+                if let probe = job.probe { Text(probe.sourceSummary).font(.caption).foregroundStyle(.secondary) }
+                Button(isOutput ? "Show in Finder" : "Show Original in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                }
+                .controlSize(.small)
+                .glassButton()
+            }
+
+            if !job.chapters.isEmpty {
+                GlassSection("Jump to Chapter") {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(job.chapters) { c in
+                                Button {
+                                    seek(to: c.start)
+                                } label: {
+                                    HStack {
+                                        Text(c.timecode).monospacedDigit().foregroundStyle(.secondary)
+                                        Text(c.title).lineLimit(1)
+                                        Spacer()
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .font(.callout)
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 220)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .task(id: url) { await load() }
+        .onDisappear { player?.pause() }
+    }
+
+    private var isOutput: Bool {
+        if case .done = job.status { return true }
+        return false
+    }
+
+    private func load() async {
+        checked = false
+        let asset = AVURLAsset(url: url)
+        let ok = (try? await asset.load(.isPlayable)) ?? false
+        playable = ok
+        if ok {
+            player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+        } else {
+            player = nil
+            await loadFrame()
+        }
+        checked = true
+    }
+
+    private func loadFrame() async {
+        guard duration > 0 else { frame = job.thumbnailURL; return }
+        loadingFrame = true
+        frame = await Thumbnailer.frame(of: job.sourceURL, at: position * duration, width: 960) ?? frame
+        loadingFrame = false
+    }
+
+    private func seek(to seconds: Double) {
+        if let player, playable {
+            player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
+        } else if duration > 0 {
+            position = min(1, seconds / duration)
+            Task { await loadFrame() }
+        }
+    }
+
+    private func timecode(_ s: Double) -> String {
+        let t = Int(s)
+        return String(format: "%d:%02d:%02d", t / 3600, (t % 3600) / 60, t % 60)
+    }
+}
+
+/// AVPlayerView wrapped directly. SwiftUI's own VideoPlayer (from _AVKit_SwiftUI) crashed at launch
+/// on macOS 27.2, so the classic AppKit player view is used instead.
+struct PlayerView: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.controlsStyle = .floating
+        view.showsFullScreenToggleButton = true
+        view.player = player
+        return view
+    }
+
+    func updateNSView(_ view: AVPlayerView, context: Context) {
+        if view.player !== player { view.player = player }
+    }
+
+    static func dismantleNSView(_ view: AVPlayerView, coordinator: ()) {
+        view.player?.pause()
+        view.player = nil
+    }
+}

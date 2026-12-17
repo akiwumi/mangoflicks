@@ -1,0 +1,116 @@
+# MangoFlicks features
+
+Version 0.4.0. Everything below is built into the app.
+
+## Matching and metadata
+
+- **File-name recognition.** Reads `Film.Name.2019.1080p…`, `Show.S02E05…` and `Show 2x05`, and falls back to the parent
+  folder's name when the file name is vague.
+- **TMDb lookup** for films and TV episodes: title, year, genre, plot, cast, director, show, season, episode number,
+  episode title, network, guest stars and the season poster.
+- **TheTVDB as a second TV source.** It is asked when TMDb has no match or doesn't know the episode, or first if you
+  prefer it. It also adds more artwork.
+- **Remembered corrections.** When you pick or confirm a match, MangoFlicks remembers it for that show or film name.
+- **Check match.** Uncertain matches are flagged so you can confirm them, or held back from the queue until you do.
+- **Other kinds.** Home videos, podcasts and education series are tagged as their own media kinds. Podcasts and
+  education series are looked up in Apple's podcast directory.
+- **If/then rules** that set tags automatically, for example a genre or a kind for everything from one folder.
+- **Everything is editable** in the Metadata drawer, and the file name it will be saved as is shown as you type.
+
+## Artwork
+
+- **Artwork browser** with every poster and landscape variation from TMDb and TheTVDB, filtered by language.
+- Portrait posters or landscape art for films and for TV episodes, set in Settings ▸ Appearance.
+- **Your own artwork:** drop an image onto the artwork well, choose a file, or search the web from the browser.
+
+## Conversion
+
+- **Smart passthrough.** H.264 and HEVC video is copied untouched, which is fast and loses no quality.
+- **Hardware encoding** with VideoToolbox for everything else, with a software encoder as an option.
+- **Presets:** Smart (fastest), All Apple devices (H.264 up to 1080p), Apple TV 4K (HEVC, keeps 4K and 10-bit),
+  Small file (HEVC 720p) and Custom.
+- **Custom preset:** codec, maximum resolution, quality, stereo bitrate, surround on or off, subtitles on or off, and
+  whether compatible video is copied as it is.
+- **Processing modes** per video: tags only, passthrough, or convert with the preset.
+- **Chapters** are kept and can be edited.
+- **iTunes tags and fast start**, so files stream well and look right in the TV app.
+- **A completeness check** after every conversion. A file shorter than the original fails, and the original is left alone.
+
+## HDR, Dolby Vision and interlacing
+
+- **HDR10 and HLG are kept**, with BT.2020 colour tags, mastering display values and content light levels. Re-encoded
+  HDR becomes HEVC 10-bit even when the preset says H.264.
+- **Dolby Vision** profiles 5 and 8 are copied with their Dolby Vision box. Profile 7 from Blu-ray doesn't play in the TV
+  app, so its HDR10 base layer is kept.
+- **Tone-map to SDR** in the Custom preset, when ffmpeg has the zscale filter.
+- **Automatic deinterlacing** with bwdif. Interlaced video is found from the field order or a brief check of 500 frames.
+  Automatic, Always or Never, globally or per video.
+- HDR, Dolby Vision and Interlaced badges on the cards.
+
+## Audio
+
+- An **AAC stereo** track for every language, so the file plays anywhere.
+- An **AC3 5.1** track for surround systems. DTS, TrueHD and FLAC become AC3. AC3 and E-AC3 are kept as they are.
+- Choose which languages to keep, and whether to keep surround, in the Tracks drawer.
+
+## Subtitles
+
+- **Text subtitles are kept**, in every language the file has, along with sidecar `.srt` files next to the video.
+- **Picture subtitles to text.** PGS (Blu-ray), VobSub (DVD) and DVB (TV) subtitles are read with Apple's Vision OCR,
+  keeping their language and forced flag. Only frames where the subtitle changes are read, so it is quick.
+- **Burn-in** for one subtitle track, text or picture.
+- **Online search** in OpenSubtitles, SubDL and Wyzie Subs, with downloads added as tracks.
+- **AI subtitles** created from the audio with on-device speech recognition.
+- **Study subtitles:** stack two to four languages in one track, add reading aids, or translate a missing language.
+- Default and forced flags per track.
+
+## Delivery to the TV app
+
+- **This Mac:** each finished file is added to the TV app automatically, with a fallback to the "Automatically Add to
+  TV" folder if AppleScript is blocked.
+- **Another Mac:** the file is copied into that Mac's shared "Automatically Add to TV" folder.
+- **Originals to the Trash** (optional, globally or per video). Only after the new file has been verified and, if
+  importing is on, added to the TV app. MangoFlicks never deletes an original outright and never empties the Trash.
+
+## Network drives
+
+- **Save anywhere**, including a NAS or a shared folder on another Mac.
+- **Encode locally, then copy.** The file is encoded on this Mac and copied across in 8 MB chunks under a hidden name,
+  then renamed when complete.
+- **Copy progress** with percentage, speed and time left. The copy can be paused or cancelled.
+- **Stall watchdog.** If ffmpeg or the network drive makes no progress for 2 minutes, the video fails with a clear note
+  and the original stays where it is.
+
+## Queue and automation
+
+- **Drag and drop** files and folders onto the window or the Dock icon.
+- **Watch folders** that pick up new files once they have finished downloading or copying.
+- **Start, pause, resume and stop** the queue, or stop after the current video. Pausing freezes the encode in place.
+- **Auto-start** when videos are added, if you want it.
+- **The queue survives a restart.** Unfinished videos come back ready, finished ones keep their notes.
+- **Notifications** for a finished video (with its poster), a failed one and a finished queue.
+- **Menu-bar item** showing the current video and its progress, with Start, Pause and Resume.
+- **Open at login.**
+
+## Scripting
+
+- **AppleScript:** `add files`, `start queue`, `pause queue`, `resume queue`, `stop queue` and `queue status`.
+- **URL scheme:** `mangoflicks://add?path=…`, `start`, `pause`, `resume` and `stop`.
+- **Command line:** `scripts/mangoflicks add | start | pause | resume | stop | status`.
+
+## Interface
+
+- Native SwiftUI for macOS 14 and newer.
+- **Artwork grid** with films and TV episodes grouped by show and season, or a compact **list view**.
+- **Preview drawer** with a frame preview and the source details.
+- **Metadata, Tracks and Output drawers** for the selected video.
+- Progress for every step: reading subtitles, converting, tagging, copying and importing.
+- **Light and dark** appearance, or follow the system.
+- **Splash screen** at launch (can be turned off) and an About panel.
+- **Settings** for workflow, appearance, general, TV app, encoding, metadata, subtitles, rules and tools.
+
+## Tools
+
+- Uses ffmpeg and ffprobe from inside the app, from Homebrew, or from a folder you choose, in that order.
+- Optional AtomicParsley for cast and director tags.
+- The build script can bundle static ffmpeg builds into the app, so it needs no Homebrew.

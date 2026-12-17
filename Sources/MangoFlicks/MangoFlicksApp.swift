@@ -1,0 +1,233 @@
+import SwiftUI
+import AppKit
+import UserNotifications
+
+/// Handles files dropped on the Dock icon or opened with MangoFlicks from Finder, mangoflicks:// links,
+/// notifications, and saving the queue on quit.
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    @MainActor static var store: QueueStore?
+    @MainActor static var pending: [URL] = []
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Notifier.setUp(delegate: self)
+        // Skip the splash when macOS started the app to open a file, a link or a script command.
+        let ordinaryLaunch = notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool ?? true
+        if ordinaryLaunch {
+            MainActor.assumeIsolated { SplashController.showAtLaunch() }
+        }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let links = urls.filter { $0.scheme?.lowercased() == "mangoflicks" }
+        let files = urls.filter { $0.isFileURL }
+        Task { @MainActor in
+            if !files.isEmpty {
+                if let store = AppDelegate.store { store.add(urls: files) } else { AppDelegate.pending += files }
+            }
+            links.forEach(ScriptBridge.handle)
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { AppDelegate.store?.saveNow() }
+    }
+
+    /// Shows notifications even while MangoFlicks is the frontmost app.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+}
+
+@main
+struct MangoFlicksApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @State private var store: QueueStore
+    @AppStorage("showPreviewDrawer") private var showPreview = false
+    @AppStorage("showInspector") private var showInspector = true
+    @AppStorage("inspectorTab") private var inspectorTab = InspectorTab.metadata.rawValue
+    @AppStorage(AppSettings.Key.showMenuBar) private var showMenuBar = true
+
+    init() {
+        AppSettings.registerDefaults()
+        // Makes `swift run` behave like a normal app (Dock icon, key window).
+        NSApplication.shared.setActivationPolicy(.regular)
+        let store = QueueStore()
+        _store = State(initialValue: store)
+        // Scripts and mangoflicks:// links can arrive before the window exists.
+        AppDelegate.store = store
+    }
+
+    var body: some Scene {
+        WindowGroup("MangoFlicks", id: "main") {
+            ContentView()
+                .environment(store)
+                .frame(minWidth: 960, minHeight: 600)
+                .onAppear {
+                    NSApplication.shared.activate(ignoringOtherApps: true)
+                    AppDelegate.store = store
+                    if !AppDelegate.pending.isEmpty {
+                        store.add(urls: AppDelegate.pending)
+                        AppDelegate.pending = []
+                    }
+                }
+        }
+        .windowToolbarStyle(.unified(showsTitle: true))
+        .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About MangoFlicks") { SplashController.showAbout() }
+            }
+            CommandGroup(after: .newItem) {
+                Button("Add Videos…") { store.showImporter = true }
+                    .keyboardShortcut("o")
+                Button("Add Folder…") { store.showFolderImporter = true }
+                    .keyboardShortcut("o", modifiers: [.command, .shift])
+            }
+            CommandGroup(before: .sidebar) {
+                Button(showPreview ? "Hide Preview Drawer" : "Show Preview Drawer") { showPreview.toggle() }
+                    .keyboardShortcut("1", modifiers: [.command, .option])
+                ForEach(Array(InspectorTab.allCases.enumerated()), id: \.element) { n, tab in
+                    Button("Show \(tab.label) Drawer") { inspectorTab = tab.rawValue; showInspector = true }
+                        .keyboardShortcut(KeyEquivalent(Character(String(n + 2))), modifiers: [.command, .option])
+                }
+                Button(showInspector ? "Hide Inspector Drawer" : "Show Inspector Drawer") { showInspector.toggle() }
+                    .keyboardShortcut("i", modifiers: [.command, .option])
+                Divider()
+            }
+            CommandMenu("Queue") {
+                Button("Start Queue") { store.start() }
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(store.isRunning || !store.hasReadyJobs)
+                Button(store.isPaused ? "Resume" : "Pause") { store.togglePause() }
+                    .keyboardShortcut("p", modifiers: [.command, .option])
+                    .disabled(!store.isRunning)
+                Button("Stop After Current Video") { store.stopAfterCurrent() }
+                    .disabled(!store.isRunning)
+                Button("Stop Now") { store.stop() }
+                    .keyboardShortcut(".", modifiers: .command)
+                    .disabled(!store.isRunning)
+                Divider()
+                Button("Add Selected to Queue") {
+                    if let job = store.selectedJob { store.enqueue([job]) }
+                }
+                .keyboardShortcut("e", modifiers: .command)
+                .disabled(store.selectedJob == nil)
+                Button("Remove Selected from Queue") {
+                    if let job = store.selectedJob { store.dequeue([job]) }
+                }
+                .disabled(store.selectedJob == nil)
+                Button("Queue All Ready Videos") { store.queueAll() }
+                Divider()
+                Button("Choose Match for Selected…") {
+                    store.matchPickerJob = store.selectedJob
+                }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+                .disabled(store.selectedJob == nil)
+                Button("Look Up Metadata for All") { store.lookupAll() }
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
+                Divider()
+                Button("Clear Finished") { store.clearFinished() }
+                    .keyboardShortcut("k", modifiers: [.command, .shift])
+                    .disabled(!store.jobs.contains { if case .done = $0.status { return true } else { return false } })
+            }
+        }
+
+        Settings {
+            SettingsView()
+                .environment(store)
+        }
+
+        MenuBarExtra(isInserted: $showMenuBar) {
+            MenuBarContent()
+                .environment(store)
+        } label: {
+            Image(systemName: store.isRunning ? (store.isPaused ? "pause.circle" : "film.stack.fill") : "film.stack")
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+/// The menu-bar item: the video being converted, its progress, and Start / Pause / Resume.
+struct MenuBarContent: View {
+    @Environment(QueueStore.self) private var store
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("MangoFlicks").font(.headline)
+            if let job = store.currentJob {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(job.metadata.outputBaseName).font(.callout.weight(.medium)).lineLimit(2)
+                    Text(stage(job)).font(.caption).foregroundStyle(.secondary)
+                    if let p = fraction(job) {
+                        ProgressView(value: p).controlSize(.small)
+                    } else {
+                        ProgressView().progressViewStyle(.linear).controlSize(.small)
+                    }
+                }
+            } else {
+                Text(store.isRunning ? "Getting the next video ready…" : "Nothing is converting.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Text("\(store.queuedJobs.count) waiting in the queue").font(.caption).foregroundStyle(.secondary)
+            HStack {
+                if store.isRunning {
+                    Button {
+                        store.togglePause()
+                    } label: {
+                        Label(store.isPaused ? "Resume" : "Pause", systemImage: store.isPaused ? "play.fill" : "pause.fill")
+                    }
+                    Button {
+                        store.stop()
+                    } label: {
+                        Label("Stop", systemImage: "stop.fill")
+                    }
+                } else {
+                    Button {
+                        store.start()
+                    } label: {
+                        Label("Start Queue", systemImage: "play.fill")
+                    }
+                    .disabled(!store.hasReadyJobs)
+                }
+            }
+            .glassButton()
+            Divider()
+            HStack {
+                Button("Open MangoFlicks") { showWindow() }
+                Spacer()
+                Button("Quit") { NSApp.terminate(nil) }
+            }
+            .buttonStyle(.borderless)
+        }
+        .padding(14)
+        .frame(width: 290)
+    }
+
+    private func stage(_ job: ConversionJob) -> String {
+        switch job.status {
+        case .readingSubtitles(let p): return "Reading subtitles… \(Int(p * 100))%"
+        case .converting(let p): return store.isPaused ? "Paused at \(Int(p * 100))%" : "Converting \(Int(p * 100))% \(job.speed)"
+        case .tagging: return "Tagging"
+        case .copying(let p): return job.copyLabel(p)
+        case .importing: return "Adding to the TV app"
+        default: return ""
+        }
+    }
+
+    private func fraction(_ job: ConversionJob) -> Double? {
+        switch job.status {
+        case .readingSubtitles(let p), .converting(let p), .copying(let p): return p
+        default: return nil
+        }
+    }
+
+    private func showWindow() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let window = NSApp.windows.first(where: { $0.canBecomeMain && $0.identifier?.rawValue.hasPrefix("main") == true }) {
+            window.makeKeyAndOrderFront(nil)
+        } else if !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) {
+            openWindow(id: "main")
+        }
+    }
+}

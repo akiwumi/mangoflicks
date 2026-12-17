@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MangoFlicks compared</title>
+<!-- Regenerate docs/screenshots/comparison.png with:
+     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --hide-scrollbars \
+       --force-device-scale-factor=2 --window-size=800,1500 \
+       --screenshot=docs/screenshots/comparison.png docs/comparison.html
+-->
+<style>
+  :root {
+    --bg: rgb(21, 20, 30);
+    --panel: rgb(30, 29, 42);
+    --line: rgba(255, 255, 255, 0.08);
+    --text: #fff;
+    --muted: rgba(255, 255, 255, 0.58);
+    --mango: #ff8a1f;
+    --magenta: #e2337a;
+    --yes: #4cd37b;
+    --part: #f5b431;
+    --no: rgba(255, 255, 255, 0.28);
+    --unknown: rgba(255, 255, 255, 0.45);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); }
+  body {
+    width: 800px;
+    padding: 28px 28px 22px;
+    color: var(--text);
+    font: 11px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
+  h1 span {
+    background: linear-gradient(90deg, var(--mango), var(--magenta));
+    -webkit-background-clip: text; color: transparent;
+  }
+  .sub { margin: 4px 0 14px; color: var(--muted); font-size: 12px; }
+  .legend { display: flex; gap: 16px; margin-bottom: 12px; color: var(--muted); font-size: 11px; }
+  .legend b { font-weight: 600; color: var(--text); }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--panel);
+          border-radius: 12px; overflow: hidden; }
+  th, td { padding: 5.5px 8px; border-bottom: 1px solid var(--line); text-align: center; vertical-align: middle; }
+  th:first-child, td:first-child { text-align: left; color: rgba(255,255,255,0.88); width: 33%; }
+  thead th { font-size: 11.5px; font-weight: 700; padding: 10px 8px; color: var(--text);
+             background: rgba(255,255,255,0.03); }
+  thead th .ver { display: block; font-weight: 400; color: var(--muted); font-size: 10px; }
+  tbody tr:last-child td { border-bottom: none; }
+  .mf { background: linear-gradient(180deg, rgba(255,138,31,0.16), rgba(226,51,122,0.14)); }
+  thead th.mf { background: linear-gradient(90deg, var(--mango), var(--magenta)); color: #fff; }
+  thead th.mf .ver { color: rgba(255,255,255,0.85); }
+  .m { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .k-y .dot { background: var(--yes); }
+  .k-p .dot { background: linear-gradient(90deg, var(--part) 50%, transparent 50%); border: 1.5px solid var(--part); }
+  .n { color: var(--no); font-weight: 700; font-size: 13px; }
+  .u { color: var(--unknown); font-weight: 700; }
+  .note { color: var(--muted); font-size: 9.5px; font-weight: 400; }
+  .price td { font-size: 10px; color: rgba(255,255,255,0.85); }
+  .foot { margin-top: 12px; color: var(--muted); font-size: 9.5px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<h1><span>MangoFlicks</span> compared</h1>
+<p class="sub">How MangoFlicks lines up against other Mac apps for preparing films and TV shows for Apple devices.</p>
+<div class="legend">
+  <span class="m k-y"><span class="dot"></span><b>Yes</b></span>
+  <span class="m k-p"><span class="dot"></span><b>Partly</b></span>
+  <span class="m"><span class="n">—</span><b>No</b></span>
+  <span class="m"><span class="u">?</span><b>Not stated in the official listing</b></span>
+</div>
+<table id="t">
+  <thead>
+    <tr>
+      <th>Feature</th>
+      <th class="mf">MangoFlicks<span class="ver">0.4</span></th>
+      <th>iFlicks 3<span class="ver">3.10</span></th>
+      <th>Subler<span class="ver">1.9.1</span></th>
+      <th>HandBrake<span class="ver">1.11.2</span></th>
+      <th>Permute 3<span class="ver">3.11.9</span></th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+<p class="foot">
+  Compared on 16 December 2026 using each app's official listing (iFlicks 3.10, Subler 1.9.1, HandBrake 1.11.2, Permute 3.11.9).
+  "?" means the listing doesn't mention it; the feature may still exist. Prices may change.<br>
+  Sources: apps.apple.com/us/app/iflicks/id408937559 · github.com/SublerApp/Subler · handbrake.fr · apps.apple.com/ca/app/permute-3/id1444998321
+</p>
+<script>
+// y = yes, p = partly, n = no, u = not stated. Text after "|" is a short note.
+const rows = [
+  ["Drag & drop files and folders", "y", "y", "y", "y", "y"],
+  ["Watch folders", "y", "y|Plus", "n", "n", "u"],
+  ["Queue with manual start, pause, reorder", "p|no reorder yet", "y", "y", "y", "y"],
+  ["Film & TV metadata lookup", "y|TMDb + TheTVDB", "y|TMDb + TheTVDB", "y|TMDb, TheTVDB, iTunes", "n", "n"],
+  ["Artwork choice incl. wide TV art", "y", "y", "p", "n", "n"],
+  ["Home video, podcast, education kinds", "y", "u", "p|manual", "n", "n"],
+  ["If/then rules", "y", "y|Plus", "n", "n", "n"],
+  ["Lossless H.264/HEVC passthrough", "y", "y", "y|remux", "n", "u"],
+  ["Hardware encoding (VideoToolbox)", "y", "y", "n|doesn't encode video", "y", "y"],
+  ["Device presets + custom", "y", "y", "n", "y", "y"],
+  ["AAC stereo + 5.1 surround", "y", "y", "p", "y", "u"],
+  ["Keeps HDR10 / HLG / Dolby Vision", "y", "y", "p|when copying", "y", "u"],
+  ["Automatic deinterlacing", "y", "u", "n", "y", "u"],
+  ["Chapters (keep / edit)", "y", "y", "y", "y", "u"],
+  ["Soft subtitles (multiple)", "y", "y", "y", "y", "u"],
+  ["Burn-in subtitles", "y", "u", "n", "y", "u"],
+  ["Online subtitle search", "y|3 services", "y", "n", "n", "n"],
+  ["Picture subtitles → text (OCR)", "y", "u", "y", "n", "n"],
+  ["AI subtitles from audio (on-device)", "y", "n", "n", "n", "n"],
+  ["Study subtitles (2–4 languages)", "y", "n", "n", "n", "n"],
+  ["Add to TV app on this Mac", "y", "y", "u", "n", "u"],
+  ["Add to TV app on another Mac", "y", "n", "n", "n", "n"],
+  ["NAS-aware saving (encode locally, then copy)", "y", "p", "p", "p", "p"],
+  ["Move originals to Trash after verifying", "y", "u", "n", "n", "u"],
+  ["AppleScript / command line", "y", "y|Plus", "u", "p|CLI", "u"],
+  ["Queue kept after restart", "y", "u", "u", "y", "u"],
+  ["Notifications / menu-bar progress", "y", "u", "u", "y", "u"],
+  ["Single app, no extra installs", "p|bundled ffmpeg optional", "y", "y", "y", "y"],
+];
+const price = ["Price", "Free", "Subscription ($9.49/yr Basic, $18.49/yr Plus) or $34.99 for 3.x",
+               "Free, open source", "Free, open source", "$19.99 (or Setapp)"];
+const tb = document.querySelector("#t tbody");
+const cell = (v) => {
+  const [k, note] = v.split("|");
+  const mark = k === "y" || k === "p" ? '<span class="dot"></span>' : k === "n" ? '<span class="n">—</span>' : '<span class="u">?</span>';
+  return `<span class="m k-${k}">${mark}${note ? `<span class="note">${note}</span>` : ""}</span>`;
+};
+for (const r of rows) {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td>${r[0]}</td>` + r.slice(1).map((v, i) => `<td class="${i === 0 ? "mf" : ""}">${cell(v)}</td>`).join("");
+  tb.appendChild(tr);
+}
+const tr = document.createElement("tr");
+tr.className = "price";
+tr.innerHTML = price.map((v, i) => `<td class="${i === 1 ? "mf" : ""}">${i === 0 ? "<b>Price</b>" : v}</td>`).join("");
+tb.appendChild(tr);
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+#!/bin/bash
+# Command-line control for MangoFlicks, through its AppleScript dictionary.
+#
+#   mangoflicks add <file or folder>…   add videos to the list
+#   mangoflicks start                   start the encoding queue
+#   mangoflicks pause | resume | stop   control the running queue
+#   mangoflicks status                  print the queue's state
+#
+# Copy it somewhere on your PATH, e.g.  cp scripts/mangoflicks /usr/local/bin/
+set -euo pipefail
+
+usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+[ $# -gt 0 ] || usage 1
+cmd="$1"; shift
+
+tell() { osascript -e "tell application \"MangoFlicks\" to $1"; }
+
+case "$cmd" in
+  add)
+    [ $# -gt 0 ] || { echo "mangoflicks add: give at least one file or folder" >&2; exit 1; }
+    paths=()
+    for f in "$@"; do
+      [ -e "$f" ] || { echo "mangoflicks: no such file: $f" >&2; exit 1; }
+      # Absolute path, since MangoFlicks doesn't share this shell's folder.
+      paths+=("$(cd "$(dirname "$f")" && pwd)/$(basename "$f")")
+    done
+    osascript - "${paths[@]}" <<'OSA'
+on run argv
+    tell application "MangoFlicks" to set n to add files argv
+    return (n as text) & " video(s) added"
+end run
+OSA
+    ;;
+  start)  tell "start queue" ;;
+  pause)  tell "pause queue" ;;
+  resume) tell "resume queue" ;;
+  stop)   tell "stop queue" ;;
+  status) tell "queue status" ;;
+  -h|--help|help) usage 0 ;;
+  *) echo "mangoflicks: unknown command '$cmd'" >&2; usage 1 ;;
+esac

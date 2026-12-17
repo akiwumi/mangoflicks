@@ -1,0 +1,24 @@
+# Build output
+build/
+.build/
+DerivedData/
+
+# Xcode
+*.xcuserstate
+xcuserdata/
+.swiftpm/xcode/
+
+# macOS
+.DS_Store
+
+# Local backups
+_backup-*/
+
+# Release archives and media (the app is attached to GitHub releases instead)
+*.zip
+*.dmg
+*.mkv
+*.m4v
+*.mp4
+*.avi
+*.ts
