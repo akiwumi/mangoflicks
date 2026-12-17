@@ -322,7 +322,7 @@ struct BatchOutputInspector: View {
         GlassSection("Encoding") {
             FieldRow("Preset") {
                 MixedPicker("Preset",
-                            options: [("Default (\(AppSettings.preset.label))", ConversionPreset?.none)]
+                            options: [("Default: \(AppSettings.preset.label)", ConversionPreset?.none)]
                                 + ConversionPreset.allCases.map { ($0.label, Optional($0)) },
                             current: batch.isMixed(\.presetOverride) ? .some(nil) : .some(.some(jobs[0].presetOverride))) {
                     batch.set(\.presetOverride, $0)
@@ -333,7 +333,7 @@ struct BatchOutputInspector: View {
         GlassSection("Picture") {
             FieldRow("Deinterlace") {
                 MixedPicker("Deinterlace",
-                            options: [("Default (\((DeinterlaceMode(rawValue: deinterlace) ?? .automatic).label))", DeinterlaceMode?.none)]
+                            options: [("Default: \((DeinterlaceMode(rawValue: deinterlace) ?? .automatic).label)", DeinterlaceMode?.none)]
                                 + DeinterlaceMode.allCases.map { ($0.label, Optional($0)) },
                             current: batch.isMixed(\.deinterlaceOverride) ? .some(nil) : .some(.some(jobs[0].deinterlaceOverride))) {
                     batch.set(\.deinterlaceOverride, $0)
@@ -344,7 +344,7 @@ struct BatchOutputInspector: View {
             FieldRow("Folder") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(batch.value(\.effectiveDestination)?.path ?? "Mixed")
-                        .font(.callout).lineLimit(2).truncationMode(.middle)
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(batch.value(\.effectiveDestination) == nil ? .secondary : .primary)
                     HStack {
                         Button("Choose…") { chooseFolder(batch) }

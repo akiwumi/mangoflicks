@@ -21,7 +21,9 @@ struct SettingsView: View {
             pane { ToolsSettings() }
                 .tabItem { Label("Advanced", systemImage: "gearshape.2") }.tag("Advanced")
         }
-        .frame(width: 700, height: 620)
+        // Snapshots for checking text use a tall window so nothing is scrolled away.
+        .frame(width: 700, height: UserDefaults.standard.double(forKey: "settingsSnapshotHeight") > 0
+               ? UserDefaults.standard.double(forKey: "settingsSnapshotHeight") : 620)
     }
 
     private func pane<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

@@ -52,6 +52,9 @@ enum TestHooks {
                 try? await Task.sleep(for: .seconds(1))
                 snap(dir.appendingPathComponent("3-after-lookup.png"))
             }
+            if d.bool(forKey: "snapshotAll") {
+                await snapshotAll(store: store, dir: dir)
+            }
             if d.bool(forKey: "snapshotSettings") {
                 let host = NSHostingController(rootView: SettingsView().environment(store))
                 let w = NSWindow(contentViewController: host)
@@ -125,6 +128,46 @@ enum TestHooks {
             }
             try? result.write(toFile: path + ".result", atomically: true, encoding: .utf8)
             NSApp.terminate(nil)
+        }
+    }
+
+    /// -snapshotAll YES: every details panel (tall window), every Settings tab, and the sheets, for checking text.
+    @MainActor
+    static func snapshotAll(store: QueueStore, dir: URL) async {
+        let d = UserDefaults.standard
+        let tall = d.double(forKey: "snapshotHeight") > 0 ? d.double(forKey: "snapshotHeight") : 2000
+        let width = d.double(forKey: "snapshotWidth") > 0 ? d.double(forKey: "snapshotWidth") : 1280
+        if let main = NSApp.windows.first(where: { $0.isVisible && $0.identifier?.rawValue.hasPrefix("main") == true }) {
+            main.setFrame(NSRect(x: 0, y: 0, width: width, height: tall), display: true)
+            try? await Task.sleep(for: .seconds(1))
+            for tab in InspectorTab.allCases {
+                d.set(tab.rawValue, forKey: "inspectorTab")
+                try? await Task.sleep(for: .seconds(1.5))
+                snap(dir.appendingPathComponent("panel-\(tab.rawValue).png"), window: main)
+            }
+        }
+        for tab in ["General", "Output", "Lookup", "Subtitles", "Watch Folders", "Rules", "Advanced"] {
+            d.set(tab, forKey: "settingsTab")
+            let host = NSHostingController(rootView: SettingsView().environment(store))
+            let w = NSWindow(contentViewController: host)
+            w.makeKeyAndOrderFront(nil)
+            try? await Task.sleep(for: .seconds(1.5))
+            snap(dir.appendingPathComponent("settings-\(tab).png"), window: w)
+            w.close()
+        }
+        if let job = store.selectedJob {
+            let sheets: [(String, AnyView)] = [
+                ("sheet-alltags", AnyView(AllTagsSheet(job: job).environment(store))),
+                ("sheet-preset", AnyView(PresetEditor(preset: UserPreset(name: "My preset", profile: ConversionPreset.smart.profile)) { _ in })),
+                ("sheet-kind", AnyView(CustomKindEditor(metadata: .constant(job.metadata)))),
+            ]
+            for (name, view) in sheets {
+                let w = NSWindow(contentViewController: NSHostingController(rootView: view))
+                w.makeKeyAndOrderFront(nil)
+                try? await Task.sleep(for: .seconds(1.5))
+                snap(dir.appendingPathComponent("\(name).png"), window: w)
+                w.close()
+            }
         }
     }
 

@@ -612,7 +612,7 @@ struct OutputInspector: View {
         GlassSection("General") {
             FieldRow("Preset") {
                 Picker("Preset", selection: $job.presetOverride) {
-                    Text("Default (\(AppSettings.preset.label))").tag(ConversionPreset?.none)
+                    Text("Default: \(AppSettings.preset.label)").tag(ConversionPreset?.none)
                     Divider()
                     ForEach(ConversionPreset.allCases) { Text($0.label).tag(Optional($0)) }
                 }
@@ -666,7 +666,7 @@ struct OutputInspector: View {
             if job.probe?.video != nil {
                 FieldRow("Deinterlace") {
                     Picker("Deinterlace", selection: $job.deinterlaceOverride) {
-                        Text("Default (\((DeinterlaceMode(rawValue: deinterlace) ?? .automatic).label))").tag(DeinterlaceMode?.none)
+                        Text("Default: \((DeinterlaceMode(rawValue: deinterlace) ?? .automatic).label)").tag(DeinterlaceMode?.none)
                         Divider()
                         ForEach(DeinterlaceMode.allCases) { Text($0.label).tag(Optional($0)) }
                     }
@@ -949,7 +949,8 @@ struct SubtitleRow: View {
                         Text(track.title.isEmpty ? Languages.name(track.language) : track.title)
                             .font(.callout)
                         Text(track.sourceLabel).font(.caption2).foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .help(track.sourceLabel)
                     }
                 }
                 Spacer()
@@ -1263,7 +1264,7 @@ struct PreviewPlayer: View {
                                 } label: {
                                     HStack {
                                         Text(c.timecode).monospacedDigit().foregroundStyle(.secondary)
-                                        Text(c.title).lineLimit(1)
+                                        Text(c.title).lineLimit(2)
                                         Spacer()
                                     }
                                     .contentShape(Rectangle())
@@ -1409,9 +1410,11 @@ struct PathBar: View {
                                                        ? url.path : url.deletingLastPathComponent().path))
                     .resizable().frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(url.lastPathComponent).font(.callout).lineLimit(2)
+                    Text(url.lastPathComponent).font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(folder).font(.caption).foregroundStyle(Theme.inkMuted)
-                        .lineLimit(1).truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .help(url.path)
                 }
                 Spacer(minLength: 0)
             }

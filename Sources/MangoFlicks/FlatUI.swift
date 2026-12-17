@@ -181,7 +181,9 @@ struct PosterTile: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(job.tileTitle)
                     .font(.system(size: 13, weight: .medium))
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help(job.tileTitle)
                 Text(status.text)
                     .font(.system(size: 12))
                     .foregroundStyle(status.color)

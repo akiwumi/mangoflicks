@@ -306,7 +306,7 @@ struct OutputSettingsView: View {
                         .frame(width: 120)
                     Text((dest.path as NSString).abbreviatingWithTildeInPath)
                         .foregroundStyle(dest.exists ? .secondary : Color.orange)
-                        .lineLimit(1).truncationMode(.middle)
+                        .lineLimit(2).truncationMode(.middle)
                         .help(dest.exists ? dest.path : "This folder can't be found. Connect its drive, or choose it again.")
                     Spacer()
                     Button("Change…") {
@@ -342,7 +342,9 @@ struct OutputSettingsView: View {
                 Text("Main folder")
                 Spacer()
                 Text((outputFolder as NSString).abbreviatingWithTildeInPath)
-                    .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    .foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
+                    .multilineTextAlignment(.trailing)
+                    .help(outputFolder)
                 Button("Choose…") {
                     if let url = DestinationStore.chooseFolder(message: "Choose the main folder for converted videos",
                                                                start: URL(fileURLWithPath: outputFolder)) {

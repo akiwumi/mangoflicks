@@ -624,9 +624,10 @@ struct QueueListRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .artworkDrop(job, cornerRadius: 8)
             VStack(alignment: .leading, spacing: 3) {
-                Text(job.metadata.outputBaseName).font(.body.weight(.medium)).lineLimit(1)
+                Text(job.metadata.outputBaseName).font(.body.weight(.medium)).lineLimit(2)
                 Text(job.sourceURL.lastPathComponent)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle)
+                    .help(job.sourceURL.path)
                 HStack(spacing: 10) {
                     Label(job.isMatched ? (job.matchSource ?? .tmdb).label : "File name",
                           systemImage: job.isMatched ? "checkmark.seal" : "doc.text")
