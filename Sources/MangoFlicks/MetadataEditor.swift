@@ -325,19 +325,17 @@ struct OutputInspector: View {
     @AppStorage(AppSettings.Key.useHardware) private var useHardware = true
     @AppStorage(AppSettings.Key.remoteTVFolder) private var remoteFolder = ""
     @AppStorage(AppSettings.Key.deinterlace) private var deinterlace = DeinterlaceMode.automatic.rawValue
+    @AppStorage(RecentDestinations.key) private var recentRaw = ""
+
+    private var fileExtension: String { job.probe?.video == nil && job.probe != nil ? "m4a" : "m4v" }
+
+    private var outputURL: URL {
+        if case .done(let url) = job.status { return url }
+        return job.effectiveDestination.appendingPathComponent(job.metadata.outputBaseName + "." + fileExtension)
+    }
 
     var body: some View {
-        GlassSection("Processing") {
-            Picker("Mode", selection: $job.mode) {
-                ForEach(ProcessingMode.allCases) { Text($0.label).tag($0) }
-            }
-            .labelsHidden()
-            .pickerStyle(.radioGroup)
-            Text(job.mode.explanation).font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-
-        GlassSection("Encoding") {
+        GlassSection("General") {
             FieldRow("Preset") {
                 Picker("Preset", selection: $job.presetOverride) {
                     Text("Default (\(AppSettings.preset.label))").tag(ConversionPreset?.none)
@@ -347,14 +345,51 @@ struct OutputInspector: View {
                 .labelsHidden()
             }
             .disabled(job.mode != .convert)
+            FieldRow("Destination") { destinationMenu }
+            FieldRow("File name") {
+                HStack(spacing: 6) {
+                    TextField(job.metadata.automaticBaseName, text: Binding(
+                        get: { job.metadata.customFileName ?? "" },
+                        set: { job.metadata.customFileName = $0.isEmpty ? nil : $0 }
+                    ))
+                    Text(".\(fileExtension)").foregroundStyle(Theme.inkMuted)
+                }
+            }
+            Toggle("Move original to Trash when done", isOn: $job.trashOriginal)
+                .help("Only after the new file has been checked to be complete. MangoFlicks never empties the Trash, so you can put it back.")
+        }
+
+        GlassSection("TV") {
+            Toggle("Add to the TV app on this Mac", isOn: $job.addToTV)
+            Toggle("Add to the TV app on another Mac", isOn: $job.addToRemoteTV)
+                .disabled(remoteFolder.isEmpty)
+            if remoteFolder.isEmpty {
+                Text("Set the other Mac's shared folder in Settings › TV App.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+
+        GlassSection("Details") {
+            FieldRow("Input") { PathBar(url: job.sourceURL) }
+            FieldRow(job.isFinished ? "Output" : "Output (when done)") { PathBar(url: outputURL) }
+            if let probe = job.probe {
+                FieldRow("Source") { Text(probe.sourceSummary).font(.callout) }
+            }
+        }
+
+        GlassSection("Conversion") {
+            Picker("Mode", selection: $job.mode) {
+                ForEach(ProcessingMode.allCases) { Text($0.label).tag($0) }
+            }
+            .labelsHidden()
+            .pickerStyle(.radioGroup)
+            Text(job.mode.explanation).font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Text(job.effectivePreset.explanation).font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("Use hardware encoding (faster)", isOn: $useHardware)
                 .disabled(job.mode != .convert)
-        }
-
-        if job.probe?.video != nil {
-            GlassSection("Picture") {
+            if job.probe?.video != nil {
                 FieldRow("Deinterlace") {
                     Picker("Deinterlace", selection: $job.deinterlaceOverride) {
                         Text("Default (\((DeinterlaceMode(rawValue: deinterlace) ?? .automatic).label))").tag(DeinterlaceMode?.none)
@@ -364,11 +399,6 @@ struct OutputInspector: View {
                     .labelsHidden()
                 }
                 .disabled(job.mode != .convert)
-                Text(job.interlaced
-                     ? (job.shouldDeinterlace ? "This video is interlaced, so it's deinterlaced while re-encoding." : "This video is interlaced, but deinterlacing is off.")
-                     : (job.shouldDeinterlace ? "This video looks progressive, but it will be deinterlaced anyway." : "This video is progressive (not interlaced)."))
-                    .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 if let hdr = job.hdr {
                     FieldRow("HDR") {
                         HStack { VideoBadges(job: job) }
@@ -379,58 +409,40 @@ struct OutputInspector: View {
                 }
             }
         }
+    }
 
-        GlassSection("Summary") {
-            if let probe = job.probe {
-                FieldRow("Source") { Text(probe.sourceSummary).font(.callout) }
-            }
-            FieldRow("Output") {
-                Text(job.metadata.outputBaseName + ".m4v").font(.callout).lineLimit(2)
-            }
-            FieldRow("Subtitles") {
-                let soft = job.subtitles.filter { $0.include && !$0.burnIn && !$0.isImageBased }.count
-                let ocr = job.subtitles.filter(\.willOCR).count
-                let burned = job.subtitles.contains { $0.burnIn }
-                Text("\(soft + ocr) track\(soft + ocr == 1 ? "" : "s")\(ocr > 0 ? " (\(ocr) by OCR)" : "")\(burned ? " + 1 burned in" : "")").font(.callout)
-            }
-            FieldRow("Audio") {
-                let n = job.audio.filter(\.include).count
-                Text("\(n) track\(n == 1 ? "" : "s")").font(.callout)
-            }
-        }
-
-        GlassSection("Destination") {
-            FieldRow("Folder") {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 4) {
-                        if VolumeInfo.isNetwork(job.effectiveDestination) {
-                            Image(systemName: "network").foregroundStyle(.secondary)
-                        }
-                        Text(job.effectiveDestination.path)
-                            .font(.callout).lineLimit(2).truncationMode(.middle)
-                    }
-                    HStack {
-                        Button("Choose…") { chooseFolder() }
-                        if job.destinationOverride != nil {
-                            Button("Use Default") { job.destinationOverride = nil }
-                        }
-                    }
-                    .controlSize(.small)
-                    .glassButton()
+    /// The destination menu: the default folder, folders used recently, and Choose….
+    private var destinationMenu: some View {
+        let recents = RecentDestinations.list(recentRaw).filter { $0.path != AppSettings.outputFolder.path }
+        return Picker("Destination", selection: Binding<String>(
+            get: { job.destinationOverride?.path ?? "" },
+            set: { value in
+                if value == "choose" { chooseFolder() }
+                else if value.isEmpty { job.destinationOverride = nil }
+                else {
+                    let url = URL(fileURLWithPath: value, isDirectory: true)
+                    job.destinationOverride = url
+                    RecentDestinations.add(url)
                 }
             }
-            Toggle("Add to the TV app on this Mac", isOn: $job.addToTV)
-            Toggle("Add to the TV app on another Mac", isOn: $job.addToRemoteTV)
-                .disabled(remoteFolder.isEmpty)
-            if remoteFolder.isEmpty {
-                Text("Set the other Mac's shared folder in Settings › TV App.")
-                    .font(.caption).foregroundStyle(.secondary)
+        )) {
+            Label("\(AppSettings.outputFolder.lastPathComponent) (default)", systemImage: "folder").tag("")
+            if let custom = job.destinationOverride, !recents.contains(custom.standardizedFileURL) {
+                Label(custom.lastPathComponent, systemImage: "folder").tag(custom.path)
             }
-            Toggle("Move original to Trash when done", isOn: $job.trashOriginal)
-            Text("Only after the new file has been checked to be complete\(job.addToTV || job.addToRemoteTV ? " and added to the TV app" : ""). Subtitle files beside it go too. MangoFlicks never empties the Trash, so you can put it back.")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if !recents.isEmpty {
+                Section("Recent") {
+                    ForEach(recents, id: \.path) { url in
+                        Label(url.lastPathComponent, systemImage: VolumeInfo.isNetwork(url) ? "network" : "folder")
+                            .tag(url.path)
+                    }
+                }
+            }
+            Divider()
+            Text("Choose…").tag("choose")
         }
+        .labelsHidden()
+        .help(job.effectiveDestination.path)
     }
 
     private func hdrExplanation(_ hdr: HDRInfo) -> String {
@@ -455,7 +467,10 @@ struct OutputInspector: View {
         panel.canCreateDirectories = true
         panel.directoryURL = job.effectiveDestination
         panel.message = "Choose where to save this video"
-        if panel.runModal() == .OK, let url = panel.url { job.destinationOverride = url }
+        if panel.runModal() == .OK, let url = panel.url {
+            job.destinationOverride = url
+            RecentDestinations.add(url)
+        }
     }
 }
 
@@ -1014,5 +1029,58 @@ struct RatingPicker: View {
         }
         .labelsHidden()
         .help("Rating for \(Locale.current.localizedString(forRegionCode: country) ?? country). Filled in when the film or show is looked up.")
+    }
+}
+
+
+/// Folders chosen as a destination lately, newest first, for the Destination menu.
+enum RecentDestinations {
+    static let key = "recentDestinations"
+
+    static func list(_ raw: String) -> [URL] {
+        raw.split(separator: "\n").map { URL(fileURLWithPath: String($0), isDirectory: true).standardizedFileURL }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    static func add(_ url: URL) {
+        let path = url.standardizedFileURL.path
+        var paths = (UserDefaults.standard.string(forKey: key) ?? "").split(separator: "\n").map(String.init)
+        paths.removeAll { $0 == path }
+        paths.insert(path, at: 0)
+        UserDefaults.standard.set(paths.prefix(8).joined(separator: "\n"), forKey: key)
+    }
+}
+
+/// A file's name and the folder it's in. Click it to show the file (or its folder) in Finder.
+struct PathBar: View {
+    let url: URL
+
+    private var folder: String {
+        (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+    }
+
+    var body: some View {
+        Button {
+            if FileManager.default.fileExists(atPath: url.path) {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            } else {
+                NSWorkspace.shared.open(url.deletingLastPathComponent())
+            }
+        } label: {
+            HStack(alignment: .top, spacing: 8) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: FileManager.default.fileExists(atPath: url.path)
+                                                       ? url.path : url.deletingLastPathComponent().path))
+                    .resizable().frame(width: 28, height: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(url.lastPathComponent).font(.callout).lineLimit(2)
+                    Text(folder).font(.caption).foregroundStyle(Theme.inkMuted)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Show in Finder: \(url.path)")
     }
 }

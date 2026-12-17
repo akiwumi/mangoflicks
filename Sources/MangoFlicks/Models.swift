@@ -82,7 +82,17 @@ struct VideoMetadata: Equatable, Codable {
         }
     }
 
+    /// A file name typed in Settings, without the extension. Empty uses the automatic name.
+    var customFileName: String? = nil
+
     var outputBaseName: String {
+        let custom = (customFileName ?? "").trimmingCharacters(in: .whitespaces)
+        if !custom.isEmpty { return custom.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-") }
+        return automaticBaseName
+    }
+
+    /// The name MangoFlicks gives the file from its details.
+    var automaticBaseName: String {
         switch kind {
         case .tvShow:
             // "Show S01E02": the show, the season and the episode only.

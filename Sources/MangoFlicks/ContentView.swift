@@ -3,11 +3,11 @@ import UniformTypeIdentifiers
 
 /// The tool drawers on the right, opened from the toolbar like the Format and Document drawers in Pages.
 enum InspectorTab: String, CaseIterable, Identifiable {
-    case metadata, output, tracks, chapters
+    case output, metadata, tracks, chapters
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .output: return "Output"
+        case .output: return "Settings"
         case .metadata: return "Metadata"
         case .tracks: return "Tracks"
         case .chapters: return "Chapters"

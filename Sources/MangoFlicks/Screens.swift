@@ -573,7 +573,7 @@ extension InspectorTab {
     var shortLabel: String {
         switch self {
         case .metadata: return "Details"
-        case .output: return "Output"
+        case .output: return "Settings"
         case .tracks: return "Tracks"
         case .chapters: return "Chapters"
         }

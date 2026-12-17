@@ -41,6 +41,8 @@ Version 0.6.0. Everything below is built into the app, including the tools it ne
   Small file (HEVC 720p) and Custom.
 - **Custom preset:** codec, maximum resolution, quality, stereo bitrate, surround on or off, subtitles on or off, and
   whether compatible video is copied as it is.
+- **Settings tab** in the details panel, per video: preset, destination (with the folders you used recently
+  and Choose…), file name, move the original to the Trash, add to the TV app, and where the file comes from and goes.
 - **Processing modes** per video: tags only, passthrough, or convert with the preset.
 - **Chapters** are kept and can be edited.
 - **TV app tags and fast start**, so files stream well and look right in the TV app: media kind, title, year, genre,

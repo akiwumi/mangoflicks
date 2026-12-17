@@ -703,6 +703,7 @@ final class QueueStore {
             job.status = .converting(0)
             updateDock()
 
+            if job.destinationOverride != nil { RecentDestinations.add(destination) }
             let output = Self.uniqueURL(in: destination, base: job.metadata.outputBaseName,
                                         ext: probe.video == nil ? "m4a" : "m4v")
             let work = workFolder.appendingPathComponent(".mangoflicks-\(UUID().uuidString).m4v")
