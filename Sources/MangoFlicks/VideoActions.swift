@@ -63,6 +63,7 @@ extension QueueStore {
     func runRulesAgain(_ job: ConversionJob) {
         job.appliedRules = []
         RulesEngine.apply(to: job)
+        RulesEngine.apply(to: job, when: .afterLookup)
         job.lookupMessage = job.appliedRules.isEmpty ? "No rules matched this video." : nil
         scheduleSave()
     }

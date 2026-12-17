@@ -528,7 +528,7 @@ private struct RulesSettings: View {
         Group {
             Section {
                 if rules.isEmpty {
-                    Text("No rules yet. Rules run when you add a video, for example “If folder path contains Kids, use preset Small file”.")
+                    Text("No rules yet. A rule runs when a video is added or after its details are looked up, for example “If folder path contains Kids, use preset Small file”, or “If show name contains Bluey, set tag Grouping to Kids”.")
                         .foregroundStyle(.secondary)
                 }
                 ForEach($rules) { $rule in
@@ -555,7 +555,16 @@ private struct RuleRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Toggle("", isOn: $rule.enabled).labelsHidden()
-                Text("If")
+                Picker("", selection: $rule.trigger) {
+                    ForEach(MetadataRule.Trigger.allCases) { Text($0.label).tag($0) }
+                }
+                .labelsHidden().fixedSize()
+                Spacer()
+                Button(action: remove) { Image(systemName: "minus.circle") }.buttonStyle(.plain)
+                    .help("Delete this rule")
+            }
+            HStack {
+                Text("if").padding(.leading, 30)
                 Picker("", selection: $rule.field) {
                     ForEach(MetadataRule.Field.allCases) { Text($0.label).tag($0) }
                 }
@@ -564,8 +573,7 @@ private struct RuleRow: View {
                     ForEach(MetadataRule.Comparison.allCases) { Text($0.label).tag($0) }
                 }
                 .labelsHidden().fixedSize()
-                TextField("value", text: $rule.value)
-                Button(action: remove) { Image(systemName: "minus.circle") }.buttonStyle(.plain)
+                TextField("", text: $rule.value, prompt: Text("value")).textFieldStyle(.roundedBorder)
             }
             HStack {
                 Text("then").padding(.leading, 30)
@@ -573,10 +581,31 @@ private struct RuleRow: View {
                     ForEach(MetadataRule.Action.allCases) { Text($0.label).tag($0) }
                 }
                 .labelsHidden().fixedSize()
+                if rule.action == .setTag {
+                    Picker("", selection: $rule.tag) {
+                        ForEach(MetadataRule.Tag.allCases) { Text($0.label).tag($0) }
+                    }
+                    .labelsHidden().fixedSize()
+                    Text("to")
+                }
                 if rule.action.needsValue { valueField }
             }
+            if rule.action.takesText {
+                HStack {
+                    Text("written").padding(.leading, 30)
+                    Picker("", selection: $rule.function) {
+                        ForEach(MetadataRule.TextFunction.allCases) { Text($0.label).tag($0) }
+                    }
+                    .labelsHidden().fixedSize()
+                    if rule.function == .replace {
+                        TextField("", text: $rule.find, prompt: Text("find")).textFieldStyle(.roundedBorder)
+                        TextField("", text: $rule.replace, prompt: Text("replace with")).textFieldStyle(.roundedBorder)
+                    }
+                }
+                Text("Tokens such as {Title}, {Show}, {Season} and {Year} are filled in from the video.")
+                    .font(.caption).foregroundStyle(.secondary).padding(.leading, 30)
+            }
         }
-        .disabled(false)
         .opacity(rule.enabled ? 1 : 0.6)
     }
 
@@ -598,17 +627,25 @@ private struct RuleRow: View {
             }
             .labelsHidden()
         case .setDestination:
-            HStack {
-                Text(rule.actionValue.isEmpty ? "No folder" : rule.actionValue)
-                    .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
-                Button("Choose…") {
-                    if let path = chooseFolder(prompt: "Choose", message: "Save matching videos here", start: rule.actionValue) {
-                        rule.actionValue = path
-                    }
+            Picker("", selection: $rule.actionValue) {
+                if rule.actionValue.isEmpty { Text("No folder").tag("") }
+                ForEach(DestinationStore.all) { Text($0.name).tag($0.path) }
+                if !rule.actionValue.isEmpty, !DestinationStore.all.contains(where: { $0.path == rule.actionValue }) {
+                    Text((rule.actionValue as NSString).lastPathComponent).tag(rule.actionValue)
+                }
+                Divider()
+                Text("Choose…").tag("choose")
+            }
+            .labelsHidden()
+            .onChange(of: rule.actionValue) { _, new in
+                if new == "choose" {
+                    rule.actionValue = chooseFolder(prompt: "Choose", message: "Save matching videos here", start: "") ?? ""
                 }
             }
+        case .keepOnlyLanguage:
+            TextField("", text: $rule.actionValue, prompt: Text("language, e.g. en or eng")).textFieldStyle(.roundedBorder)
         default:
-            TextField("value", text: $rule.actionValue)
+            TextField("", text: $rule.actionValue, prompt: Text("value")).textFieldStyle(.roundedBorder)
         }
     }
 }

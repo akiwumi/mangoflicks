@@ -269,6 +269,7 @@ final class QueueStore {
 
     /// Automatic match from the file name.
     func lookup(_ job: ConversionJob) async {
+        defer { RulesEngine.apply(to: job, when: .afterLookup) }
         job.lookupMessage = nil
         switch job.metadata.kind {
         case .homeVideo:
