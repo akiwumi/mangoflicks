@@ -632,7 +632,7 @@ final class QueueStore {
             try fm.createDirectory(at: scratch, withIntermediateDirectories: true)
 
             var artworkFile: URL?
-            if let art = try? await ArtworkFetcher.localFile(for: job.metadata.artworkURL) {
+            if let art = try? await ArtworkFetcher.localFile(for: job.metadata.posterURL) {
                 artworkFile = art.url
                 if art.isTemporary {
                     let moved = scratch.appendingPathComponent(art.url.lastPathComponent)
@@ -939,7 +939,7 @@ enum MetadataPostProcessor {
             if (tags["season_number"] ?? "").isEmpty { missing.append("season") }
             if (tags["episode_sort"] ?? "").isEmpty { missing.append("episode number") }
         }
-        if m.artworkURL != nil, !probe.streams.contains(where: \.isAttachedPicture) { missing.append("artwork") }
+        if m.posterURL != nil, !probe.streams.contains(where: \.isAttachedPicture) { missing.append("artwork") }
         return missing
     }
 

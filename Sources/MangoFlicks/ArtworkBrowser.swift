@@ -196,6 +196,7 @@ struct ArtworkBrowser: View {
 
     private func use(_ option: ArtworkOption) {
         job.metadata.artworkURL = option.url(size: option.kind.isLandscape ? "w1280" : "w780")
+        job.metadata.ownArtworkURL = nil
         if option.kind.isLandscape { job.metadata.backdropURL = option.url(size: "w780") }
         dismiss()
     }

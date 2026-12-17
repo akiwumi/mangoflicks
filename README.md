@@ -96,7 +96,8 @@ The full list is in [docs/FEATURES.md](docs/FEATURES.md). In short:
 
 **Interface**
 - A native SwiftUI app with an artwork grid and a list view, a preview drawer, and drawers for metadata, tracks and output
-- A tactile design with a sidebar for Add Files, Up Next, Converting and Finished
+- A plain Mac design: a sidebar (All Videos, Films, TV Shows, To Convert, Converting, Done), a poster grid and the details on the right
+- Your own poster: drop an image on a film, or press Choose Image…, and it is used at once. Looking the film up again never replaces it
 - Follows the Mac's light or dark mode (or pick one), a splash screen and an About panel
 - Add more films while the encoder is running: they join the end of the queue
 

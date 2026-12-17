@@ -160,7 +160,7 @@ enum ArtworkStore {
             guard let saved = save(image) else { return }
             url = saved
         }
-        job.metadata.artworkURL = url
+        job.metadata.ownArtworkURL = url
         // Landscape images also become the card picture, so the queue shows the change at once.
         let size = pixelSize(image)
         if size.width > size.height * 1.2 {

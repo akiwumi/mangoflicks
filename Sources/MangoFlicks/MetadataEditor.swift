@@ -278,7 +278,7 @@ struct ArtworkWell: View {
         GlassSection("Artwork", trailing: {
             Text(artStyleName).font(.caption).foregroundStyle(.secondary)
         }) {
-            ArtworkView(url: job.metadata.artworkURL, kind: job.metadata.kind)
+            ArtworkView(url: job.metadata.posterURL, kind: job.metadata.kind)
                 .frame(height: 210)
                 .frame(maxWidth: .infinity)
                 .artworkDrop(job, cornerRadius: 10)
@@ -292,8 +292,8 @@ struct ArtworkWell: View {
                 .disabled(job.metadata.tmdbID == nil && job.metadata.tvdbID == nil)
                 Button("Choose File…") { chooseFile() }
                 Spacer()
-                if job.metadata.artworkURL != nil {
-                    Button { job.metadata.artworkURL = nil } label: { Image(systemName: "trash") }
+                if job.metadata.posterURL != nil {
+                    Button { job.metadata.artworkURL = nil; job.metadata.ownArtworkURL = nil } label: { Image(systemName: "trash") }
                         .help("Remove the artwork")
                 }
             }
@@ -311,7 +311,7 @@ struct ArtworkWell: View {
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
         panel.message = "Choose an image to use as the artwork"
-        if panel.runModal() == .OK, let url = panel.url { job.metadata.artworkURL = url }
+        if panel.runModal() == .OK, let url = panel.url, let image = NSImage(contentsOf: url) { ArtworkStore.use(image: image, file: url, for: job) }
     }
 }
 

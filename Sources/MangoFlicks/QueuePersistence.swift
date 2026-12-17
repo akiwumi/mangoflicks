@@ -76,7 +76,11 @@ struct PersistedJob: Codable {
 
 extension QueueStore {
     static var queueFile: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        // A separate queue file can be given at launch (-queueFile <path>), for testing next to a running copy.
+        if let path = UserDefaults.standard.string(forKey: "queueFile"), !path.isEmpty {
+            return URL(fileURLWithPath: path)
+        }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("MangoFlicks/queue.json")
     }
 

@@ -43,7 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 struct MangoFlicksApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var store: QueueStore
-    @AppStorage("libraryPage") private var libraryPage = LibraryPage.upNext.rawValue
+    @AppStorage("flatSection") private var flatSection = FlatSection.toConvert.rawValue
+    @AppStorage("showInspector") private var showInspector = true
     @AppStorage(AppSettings.Key.showMenuBar) private var showMenuBar = true
 
     init() {
@@ -60,18 +61,19 @@ struct MangoFlicksApp: App {
         WindowGroup("MangoFlicks", id: "main") {
             ContentView()
                 .environment(store)
-                .frame(minWidth: 1020, minHeight: 640)
+                .frame(minWidth: 900, minHeight: 560)
                 .onAppear {
                     NSApplication.shared.activate(ignoringOtherApps: true)
                     AppDelegate.store = store
+                    TestHooks.run(store: store)
                     if !AppDelegate.pending.isEmpty {
                         store.add(urls: AppDelegate.pending)
                         AppDelegate.pending = []
                     }
                 }
         }
-        .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1440, height: 900)
+        .windowToolbarStyle(.unified(showsTitle: true))
+        .defaultSize(width: 1280, height: 820)
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About MangoFlicks") { SplashController.showAbout() }
@@ -88,14 +90,13 @@ struct MangoFlicksApp: App {
                     .keyboardShortcut("o", modifiers: [.command, .shift])
             }
             CommandGroup(before: .sidebar) {
-                ForEach(Array(LibraryPage.allCases.enumerated()), id: \.element) { n, p in
-                    Button(p.label) { libraryPage = p.rawValue; store.detailJobID = nil }
+                ForEach(Array(FlatSection.allCases.enumerated()), id: \.element) { n, sec in
+                    Button(sec.label) { flatSection = sec.rawValue }
                         .keyboardShortcut(KeyEquivalent(Character(String(n + 1))), modifiers: .command)
                 }
                 Divider()
-                Button("Show Details") { store.detailJobID = store.selection }
+                Button(showInspector ? "Hide Details" : "Show Details") { showInspector.toggle() }
                     .keyboardShortcut("i", modifiers: .command)
-                    .disabled(store.selection == nil)
                 Divider()
             }
             CommandMenu("Queue") {

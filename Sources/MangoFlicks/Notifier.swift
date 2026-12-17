@@ -21,7 +21,7 @@ enum Notifier {
         let title = m.kind == .tvShow ? "\(m.showName.isEmpty ? "Episode" : m.showName) \(m.episodeID)" : m.displayTitle
         var body = m.kind == .tvShow ? "“\(m.displayTitle)” is ready" : "Ready"
         body += job.addToTV ? " and in the TV app." : ": \(output.lastPathComponent)"
-        post(title: "Converted: \(title)", body: body, artwork: m.artworkURL, id: job.id.uuidString)
+        post(title: "Converted: \(title)", body: body, artwork: m.posterURL, id: job.id.uuidString)
     }
 
     static func jobFailed(_ job: ConversionJob, reason: String) {

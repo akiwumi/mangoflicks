@@ -49,8 +49,12 @@ struct VideoMetadata: Equatable, Codable {
     var network: String = ""
     var cast: String = ""
     var director: String = ""
-    /// Local image file or remote https URL.
+    /// Local image file or remote https URL, from a lookup or picked from the artwork browser.
     var artworkURL: URL? = nil
+    /// A poster you added yourself. It wins over looked-up artwork and lookups never replace it.
+    var ownArtworkURL: URL? = nil
+    /// The poster that is shown and embedded.
+    var posterURL: URL? { ownArtworkURL ?? artworkURL }
     /// Landscape image used for the queue grid (not embedded unless chosen as artwork).
     var backdropURL: URL? = nil
     /// TMDb id of the matched film or show (used for artwork and subtitle searches).
@@ -205,6 +209,14 @@ enum JobStatus: Equatable {
         switch self {
         case .readingSubtitles, .converting, .tagging, .copying, .importing: return true
         default: return false
+        }
+    }
+
+    /// The fraction done, for stages that report one.
+    var progress: Double? {
+        switch self {
+        case .readingSubtitles(let p), .converting(let p), .copying(let p): return p
+        default: return nil
         }
     }
 

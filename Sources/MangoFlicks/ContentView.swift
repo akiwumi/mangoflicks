@@ -26,11 +26,11 @@ enum InspectorTab: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @Environment(QueueStore.self) private var store
     @AppStorage(AppSettings.Key.appearance) private var appearance = AppAppearance.system.rawValue
-    @AppStorage("libraryPage") private var pageRaw = LibraryPage.upNext.rawValue
+    @AppStorage("flatSection") private var sectionRaw = FlatSection.toConvert.rawValue
+    @AppStorage("showInspector") private var showInspector = true
     @State private var ffmpegFound = FFmpegLocator.isAvailable
     @State private var isTargeted = false
     @State private var search = ""
-    @State private var kind = KindFilter.all
 
     static var importTypes: [UTType] {
         var types: [UTType] = [.movie, .video, .audiovisualContent, .mpeg4Movie, .quickTimeMovie, .avi]
@@ -40,88 +40,80 @@ struct ContentView: View {
         return types
     }
 
-    private var page: LibraryPage {
-        get { LibraryPage(rawValue: pageRaw) ?? .upNext }
-        nonmutating set { pageRaw = newValue.rawValue }
+    private var section: FlatSection { FlatSection(rawValue: sectionRaw) ?? .toConvert }
+
+    private var sectionBinding: Binding<FlatSection?> {
+        Binding(get: { section }, set: { if let s = $0 { sectionRaw = s.rawValue } })
     }
 
-    private var pageBinding: Binding<LibraryPage> {
-        Binding(get: { page }, set: { page = $0; store.detailJobID = nil })
-    }
-
-    private var detailJob: ConversionJob? {
-        guard let id = store.detailJobID else { return nil }
-        return store.jobs.first { $0.id == id }
-    }
-
-    private func open(_ job: ConversionJob) {
-        store.selection = job.id
-        store.detailJobID = job.id
+    private var subtitle: String {
+        let n = store.jobs(in: section).count
+        var parts = ["\(n) video\(n == 1 ? "" : "s")"]
+        if store.isRunning, let job = store.currentJob {
+            parts.append("converting \(job.tileTitle)")
+        }
+        return parts.joined(separator: " · ")
     }
 
     var body: some View {
         @Bindable var store = store
-        HStack(spacing: 0) {
-            LibrarySidebar(page: pageBinding)
-            if let job = detailJob {
-                VStack(alignment: .leading, spacing: 20) {
-                    PageHeader(title: job.tileTitle) {
-                        Button("Back to \(page == .add ? LibraryPage.upNext.label : page.label)") { store.detailJobID = nil }
-                            .glassButton()
-                        Button("Find artwork") { store.artworkBrowserJob = job }
-                            .glassButton()
-                            .disabled(job.metadata.tmdbID == nil && job.metadata.tvdbID == nil)
-                    }
-                    DetailsView(job: job).id(job.id)
+        NavigationSplitView {
+            List(selection: sectionBinding) {
+                Section("Library") {
+                    ForEach(FlatSection.library) { row($0) }
                 }
-                .padding(.horizontal, 32)
-                .padding(.top, 22)
-                .padding(.bottom, 18)
-                .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                DetailsInspector()
-            } else {
-                VStack(alignment: .leading, spacing: 20) {
-                    PageHeader(title: page.label) { headerActions }
-                    if page == .upNext && !store.upNextJobs.isEmpty { filterRow }
-                    Group {
-                        switch page {
-                        case .add:
-                            AddFilesView(isTargeted: isTargeted)
-                        case .upNext:
-                            if store.upNextJobs.isEmpty {
-                                AddFilesView(isTargeted: isTargeted)
-                            } else {
-                                LibraryGrid(finished: false, search: search, kind: kind, open: open)
-                            }
-                        case .converting:
-                            ConvertingView(isTargeted: isTargeted, open: open)
-                        case .finished:
-                            if store.finishedJobs.isEmpty {
-                                EmptyPageNote(symbol: "checkmark.circle", title: "Nothing has finished yet",
-                                              detail: "Converted videos show up here, ready to open in the TV app.")
-                            } else {
-                                LibraryGrid(finished: true, search: search, kind: .all, open: open)
-                            }
+                Section("Queue") {
+                    ForEach(FlatSection.queue) { row($0) }
+                }
+            }
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 280)
+            .safeAreaInset(edge: .bottom) { ActivityBox() }
+        } detail: {
+            VStack(spacing: 0) {
+                PosterGrid(section: section, search: search)
+                    .overlay {
+                        if isTargeted {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(Theme.mango, style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
+                                .padding(8)
+                                .allowsHitTesting(false)
                         }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .dropDestination(for: URL.self) { urls, _ in
-                        store.add(urls: urls)
-                        if page == .add { page = .upNext }
+                        let videos = urls.filter { QueueStore.videoExtensions.contains($0.pathExtension.lowercased()) || $0.hasDirectoryPath }
+                        guard !videos.isEmpty else { return false }
+                        store.add(urls: videos)
                         return true
                     } isTargeted: { isTargeted = $0 }
-
-                    if !ffmpegFound { MissingToolsBanner(found: $ffmpegFound) }
+                if !ffmpegFound { MissingToolsBanner(found: $ffmpegFound).padding(12) }
+            }
+            .navigationTitle(section.label)
+            .navigationSubtitle(subtitle)
+            .searchable(text: $search, placement: .toolbar, prompt: "Search")
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button { store.showImporter = true } label: { Label("Add Videos", systemImage: "plus") }
+                        .help("Add videos (⌘O)")
+                    Button {
+                        store.queueAll()
+                        store.start()
+                    } label: { Text("Convert All") }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!store.hasReadyJobs || !ffmpegFound)
+                    .help("Convert every video that's ready (⌘↩)")
+                    SettingsLink { Label("Settings", systemImage: "gearshape") }
+                        .help("Settings (⌘,)")
+                    Button { showInspector.toggle() } label: { Label("Details", systemImage: "sidebar.right") }
+                        .help(showInspector ? "Hide details" : "Show details")
                 }
-                .padding(.horizontal, 32)
-                .padding(.top, 22)
-                .padding(.bottom, 22)
-                .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+            .inspector(isPresented: $showInspector) {
+                FlatInspector()
+                    .inspectorColumnWidth(min: 280, ideal: 310, max: 380)
             }
         }
         .tint(Theme.mango)
-        .background(Theme.ground.ignoresSafeArea())
-        .animation(.snappy(duration: 0.25), value: store.detailJobID)
         .sheet(item: $store.matchPickerJob) { job in
             if job.metadata.kind.usesPodcastDirectory {
                 PodcastPicker(job: job).environment(store)
@@ -143,77 +135,38 @@ struct ContentView: View {
         }
         .fileImporter(isPresented: $store.showImporter, allowedContentTypes: Self.importTypes,
                       allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result {
-                store.add(urls: urls)
-                if page == .add { page = .upNext }
-            }
+            if case .success(let urls) = result { store.add(urls: urls) }
         }
         .background {
             // A second importer for folders (one importer per view).
             Color.clear.fileImporter(isPresented: $store.showFolderImporter, allowedContentTypes: [.folder],
                                      allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result {
-                    store.add(urls: urls)
-                    if page == .add { page = .upNext }
-                }
+                if case .success(let urls) = result { store.add(urls: urls) }
             }
         }
-        .onAppear { AppAppearance.apply(appearance) }
+        .onAppear { AppAppearance.apply(appearance); keepSelectionVisible() }
         .onChange(of: appearance) { _, new in AppAppearance.apply(new) }
-        .onChange(of: store.jobs.count) { _, _ in
-            if store.detailJobID != nil && detailJob == nil { store.detailJobID = nil }
+        .onChange(of: sectionRaw) { _, _ in keepSelectionVisible() }
+    }
+
+    /// The details column always shows a video from the section on screen.
+    private func keepSelectionVisible() {
+        let visible = store.jobs(in: section)
+        if let s = store.selection, visible.contains(where: { $0.id == s }) { return }
+        if let first = visible.first {
+            store.select([first.id])
+            store.selection = first.id
+        } else {
+            store.select([])
+            store.selection = nil
         }
     }
 
-    @ViewBuilder private var headerActions: some View {
-        switch page {
-        case .add:
-            Button { WatchFolderPicker.choose(store) } label: { Label("Watch folder", systemImage: "folder") }
-                .glassButton()
-        case .upNext:
-            if !store.upNextJobs.isEmpty {
-                TactileSearchField(text: $search)
-            }
-            Button { store.showImporter = true } label: { Label("Add", systemImage: "plus") }
-                .glassButton()
-        case .converting:
-            if store.isRunning {
-                Button {
-                    store.togglePause()
-                } label: {
-                    Label(store.isPaused ? "Resume" : "Pause", systemImage: store.isPaused ? "play.fill" : "pause.fill")
-                }
-                .buttonStyle(TactileButtonStyle(kind: .ink))
-                Button { store.stop() } label: { Label("Stop", systemImage: "stop.fill") }
-                    .glassButton()
-                    .help("Stop now. Stop After Current Video is in the Queue menu.")
-            }
-        case .finished:
-            Button("Clear Finished") { store.clearFinished() }
-                .glassButton()
-                .disabled(store.finishedJobs.isEmpty)
-        }
-    }
-
-    private var filterRow: some View {
-        let jobs = store.upNextJobs
-        let bytes = jobs.reduce(Int64(0)) { $0 + $1.fileBytes }
-        return HStack(spacing: 14) {
-            TactileSegmented(options: [(KindFilter.all, "All"), (.films, "Films"), (.shows, "TV Shows")], selection: $kind)
-            Spacer()
-            Text("\(jobs.count) video\(jobs.count == 1 ? "" : "s") · \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Theme.inkMuted)
-                .lineLimit(1)
-            Button(store.isRunning ? "QUEUE ALL" : "CONVERT ALL") {
-                store.queueAll()
-                store.start()
-            }
-            .buttonStyle(TactileButtonStyle(kind: .mango))
-            .controlSize(.large)
-            .disabled(!store.hasReadyJobs || !ffmpegFound)
-            .keyboardShortcut(.return, modifiers: .command)
-        }
+    private func row(_ s: FlatSection) -> some View {
+        let n = store.jobs(in: s).count
+        return Label(s.label, systemImage: s.symbol)
+            .badge(n)
+            .tag(s)
     }
 }
 
@@ -322,7 +275,7 @@ struct GroupHeader: View {
                     .frame(width: 14)
             }
             .buttonStyle(.plain)
-            if let poster = group.jobs.first?.metadata.artworkURL, group.kind?.isSeries == true {
+            if let poster = group.jobs.first?.metadata.posterURL, group.kind?.isSeries == true {
                 RemoteImage(url: poster)
                     .aspectRatio(contentMode: .fill)
                     .frame(width: 26, height: 26)
@@ -428,7 +381,7 @@ struct LandscapeArt: View {
             Rectangle().fill(.black.opacity(0.25))
             if let url = job.backdropOrFrame {
                 RemoteImage(url: url).aspectRatio(contentMode: .fill)
-            } else if let poster = job.metadata.artworkURL {
+            } else if let poster = job.metadata.posterURL {
                 RemoteImage(url: poster).aspectRatio(contentMode: .fit)
             } else {
                 Image(systemName: job.metadata.kind.symbol)

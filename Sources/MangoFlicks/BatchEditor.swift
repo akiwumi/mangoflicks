@@ -163,7 +163,7 @@ struct BatchMetadataInspector: View {
         let batch = batch
         GlassSection("Artwork") {
             Group {
-                if let url = batch.value(\.metadata.artworkURL) {
+                if let url = batch.value(\.metadata.posterURL) {
                     ArtworkView(url: url, kind: jobs[0].metadata.kind)
                 } else {
                     VStack(spacing: 8) {
@@ -186,7 +186,7 @@ struct BatchMetadataInspector: View {
             HStack {
                 Button("Choose File…") { chooseArtwork() }
                 Spacer()
-                Button { batch.set(\.metadata.artworkURL, nil) } label: { Image(systemName: "trash") }
+                Button { batch.set(\.metadata.artworkURL, nil); batch.set(\.metadata.ownArtworkURL, nil) } label: { Image(systemName: "trash") }
                     .help("Remove the artwork from all \(jobs.count)")
             }
             .controlSize(.small)

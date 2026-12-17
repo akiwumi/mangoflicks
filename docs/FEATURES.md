@@ -1,6 +1,6 @@
 # MangoFlicks features
 
-Version 0.5.0. Everything below is built into the app, including the tools it needs: nothing else has to be installed.
+Version 0.6.0. Everything below is built into the app, including the tools it needs: nothing else has to be installed.
 
 ## Matching and metadata
 
@@ -115,12 +115,16 @@ Version 0.5.0. Everything below is built into the app, including the tools it ne
 ## Interface
 
 - Native SwiftUI for macOS 14 and newer.
-- **Artwork grid** with films and TV episodes grouped by show and season, or a compact **list view**.
-- **Preview drawer** with a frame preview and the source details.
-- **Metadata, Tracks and Output drawers** for the selected video.
-- Progress for every step: reading subtitles, converting, tagging, copying and importing.
-- **Tactile design.** Raised panels, recessed tracks and one mango accent, with a sidebar for Add Files, Up Next,
-  Converting and Finished.
+- **One window, plain Mac design.** A sidebar with All Videos, Films and TV Shows, and To Convert, Converting and
+  Done, with counts. A poster grid in the middle and the selected video's details on the right.
+- **Poster grid.** Each video shows its poster, title and one status line: Ready, Needs a poster, Check the match,
+  Waiting, Converting with its percentage, or Done. Search from the toolbar.
+- **Your own poster.** Drop a JPG or PNG on a video in the grid or on the poster in the details, paste one, or press
+  Choose Image…. It is used at once, the grid shows "Ready · your poster", it goes into the converted file, and a new
+  lookup never replaces it. "Use the Original" goes back to the looked-up poster.
+- **Details, Output, Tracks and Chapters** for the selected video, with Convert This Video at the bottom.
+- **Settings** button in the toolbar (or ⌘,).
+- Progress for every step in the grid and in a small box at the bottom of the sidebar, with Pause and Stop.
 - **Light and dark** follow the Mac's appearance by default (including Auto), or pick one in Settings ▸ Appearance.
 - **Add while converting.** Drop or choose more films while the encoder runs: they join the end of the queue and
   convert after the ones already waiting.

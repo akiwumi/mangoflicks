@@ -1,0 +1,444 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+
+// MARK: - Sidebar sections
+
+/// The sidebar: Library (by kind) and Queue (by where each video is in the workflow).
+enum FlatSection: String, CaseIterable, Identifiable, Hashable {
+    case all, films, shows, toConvert, converting, done
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .all: return "All Videos"
+        case .films: return "Films"
+        case .shows: return "TV Shows"
+        case .toConvert: return "To Convert"
+        case .converting: return "Converting"
+        case .done: return "Done"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .all: return "square.grid.2x2"
+        case .films: return "film"
+        case .shows: return "tv"
+        case .toConvert: return "tray"
+        case .converting: return "arrow.triangle.2.circlepath"
+        case .done: return "checkmark.circle"
+        }
+    }
+
+    static let library: [FlatSection] = [.all, .films, .shows]
+    static let queue: [FlatSection] = [.toConvert, .converting, .done]
+}
+
+extension QueueStore {
+    func jobs(in section: FlatSection) -> [ConversionJob] {
+        let all = orderedJobs
+        switch section {
+        case .all: return all
+        case .films: return all.filter { $0.metadata.kind == .movie || $0.metadata.kind == .homeVideo }
+        case .shows: return all.filter { $0.metadata.kind == .tvShow }
+        case .toConvert: return all.filter { $0.status == .ready && !$0.queued || $0.status == .probing }
+        case .converting: return all.filter { $0.status.isActive || ($0.queued && $0.status == .ready) }
+        case .done: return all.filter { $0.isFinished }
+        }
+    }
+}
+
+// MARK: - Status line
+
+extension ConversionJob {
+    /// The one line under a poster: what state the video is in, and its colour.
+    func flatStatus(position: Int?) -> (text: String, color: Color) {
+        switch status {
+        case .probing: return ("Reading…", Theme.inkMuted)
+        case .ready where isLookingUp: return ("Looking up…", Theme.inkMuted)
+        case .ready where needsReview: return ("Check the match", Theme.mangoText)
+        case .ready:
+            if let position { return ("Waiting · #\(position)", Theme.inkMuted) }
+            if metadata.ownArtworkURL != nil { return ("Ready · your poster", Theme.success) }
+            if metadata.posterURL == nil { return ("Needs a poster", Theme.mangoText) }
+            return ("Ready", Theme.inkMuted)
+        case .readingSubtitles(let p), .converting(let p), .copying(let p):
+            return ("Converting · \(Int(p * 100))%", Theme.mangoText)
+        case .tagging, .importing: return ("Finishing…", Theme.mangoText)
+        case .done: return ("Done", Theme.success)
+        case .failed: return ("Failed", .red)
+        case .cancelled: return ("Cancelled", Theme.inkMuted)
+        }
+    }
+}
+
+// MARK: - Poster
+
+/// A 2:3 poster: your poster, the looked-up one, or a "No poster" placeholder.
+struct PosterImage: View {
+    let job: ConversionJob
+    var cornerRadius: CGFloat = 8
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        Color.clear
+            .aspectRatio(2 / 3, contentMode: .fit)
+            .overlay {
+                if let url = job.metadata.posterURL {
+                    RemoteImage(url: url).aspectRatio(contentMode: .fill)
+                } else {
+                    VStack(spacing: 6) {
+                        Image(systemName: "photo").font(.system(size: 24, weight: .light))
+                        Text("No poster").font(.caption)
+                    }
+                    .foregroundStyle(Theme.inkMuted)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.well)
+                    .overlay(shape.strokeBorder(Theme.separator, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                }
+            }
+            .clipShape(shape)
+    }
+}
+
+/// A poster in the grid, with its title and status. Drop an image on it to use it as the poster.
+struct PosterTile: View {
+    @Environment(QueueStore.self) private var store
+    let job: ConversionJob
+
+    var body: some View {
+        let selected = store.selectedIDs.contains(job.id)
+        let status = job.flatStatus(position: store.queuePosition(of: job))
+        VStack(alignment: .leading, spacing: 7) {
+            PosterImage(job: job)
+                .overlay(alignment: .bottom) {
+                    if case .converting(let p) = job.status {
+                        ProgressView(value: p).progressViewStyle(.linear).tint(Theme.mango).padding(8)
+                    }
+                }
+                .padding(3)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(selected ? Theme.mango : .clear, lineWidth: 3)
+                }
+                .artworkDrop(job, cornerRadius: 10)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(job.tileTitle)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                Text(status.text)
+                    .font(.system(size: 12))
+                    .foregroundStyle(status.color)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 3)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { store.click(job, modifiers: NSEvent.modifierFlags) }
+        .contextMenu { JobContextMenu(job: job) }
+        .help(job.sourceURL.lastPathComponent)
+    }
+}
+
+// MARK: - Grid
+
+struct PosterGrid: View {
+    @Environment(QueueStore.self) private var store
+    let section: FlatSection
+    let search: String
+
+    private var jobs: [ConversionJob] {
+        let list = store.jobs(in: section)
+        let q = search.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return list }
+        return list.filter {
+            $0.tileTitle.localizedCaseInsensitiveContains(q)
+                || $0.metadata.showName.localizedCaseInsensitiveContains(q)
+                || $0.sourceURL.lastPathComponent.localizedCaseInsensitiveContains(q)
+        }
+    }
+
+    var body: some View {
+        let jobs = jobs
+        if jobs.isEmpty {
+            EmptySection(section: section, searching: !search.isEmpty)
+        } else {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 210), spacing: 18, alignment: .top)],
+                          alignment: .leading, spacing: 22) {
+                    ForEach(jobs) { job in
+                        PosterTile(job: job)
+                    }
+                }
+                .padding(20)
+            }
+            .background(Theme.ground)
+            .onTapGesture { store.select([]) }
+        }
+    }
+}
+
+/// What a section shows when it has nothing in it.
+struct EmptySection: View {
+    @Environment(QueueStore.self) private var store
+    let section: FlatSection
+    let searching: Bool
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: searching ? "magnifyingglass" : "film.stack")
+                .font(.system(size: 40, weight: .light))
+                .foregroundStyle(Theme.inkMuted)
+            Text(title).font(.title3.weight(.semibold))
+            Text(detail)
+                .font(.callout)
+                .foregroundStyle(Theme.inkMuted)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 360)
+            if !searching && (section == .all || section == .toConvert || section == .films || section == .shows) {
+                HStack(spacing: 10) {
+                    Button("Choose Videos…") { store.showImporter = true }
+                        .buttonStyle(.borderedProminent)
+                    Button("Watch a Folder…") { WatchFolderPicker.choose(store) }
+                }
+                .controlSize(.large)
+                .padding(.top, 4)
+            }
+        }
+        .padding(40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.ground)
+    }
+
+    private var title: String {
+        if searching { return "No Results" }
+        switch section {
+        case .converting: return "Nothing Is Converting"
+        case .done: return "Nothing Has Finished Yet"
+        default: return "Drop Videos Here"
+        }
+    }
+
+    private var detail: String {
+        if searching { return "No video matches your search." }
+        switch section {
+        case .converting: return "Select videos and press Convert, or press Convert All to convert everything that's ready."
+        case .done: return "Converted videos show up here, ready in the TV app."
+        default: return "MKV, AVI, MP4, MOV and more. MangoFlicks reads the title, season and episode, and finds the poster."
+        }
+    }
+}
+
+// MARK: - Activity
+
+/// The small box at the bottom of the sidebar: what's converting now and how many are waiting.
+struct ActivityBox: View {
+    @Environment(QueueStore.self) private var store
+
+    var body: some View {
+        if store.isRunning || !store.queuedJobs.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(store.isPaused ? "Paused" : (store.currentJob != nil ? "Converting" : "Waiting"))
+                        .font(.system(size: 12, weight: .semibold))
+                    Spacer()
+                    if let job = store.currentJob, let p = job.status.progress {
+                        Text("\(Int(p * 100))%").font(.system(size: 12)).foregroundStyle(Theme.inkMuted).monospacedDigit()
+                    }
+                }
+                if let job = store.currentJob {
+                    Text(job.tileTitle).font(.system(size: 12)).foregroundStyle(Theme.inkMuted).lineLimit(1)
+                    ProgressView(value: job.status.progress ?? 0).progressViewStyle(.linear).tint(Theme.mango)
+                }
+                let waiting = store.queuedJobs.count
+                Text(waiting > 0 ? "\(waiting) waiting. Drop more films any time." : "Drop more films any time. They join the queue.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                if store.isRunning {
+                    HStack(spacing: 8) {
+                        Button(store.isPaused ? "Resume" : "Pause") { store.togglePause() }
+                        Button("Stop") { store.stop() }
+                    }
+                    .controlSize(.small)
+                }
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.raisedTop))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.separator))
+            .padding(10)
+        }
+    }
+}
+
+// MARK: - Inspector
+
+/// The details column on the right: the poster first, then the video's settings and Convert.
+struct FlatInspector: View {
+    @Environment(QueueStore.self) private var store
+    @AppStorage("inspectorTab") private var tabRaw = InspectorTab.metadata.rawValue
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if store.isMultiSelection || store.selectedJob != nil {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if let job = store.selectedJob, !store.isMultiSelection {
+                            PosterEditor(job: job)
+                            Divider()
+                        }
+                        Picker("Show", selection: $tabRaw) {
+                            ForEach(InspectorTab.allCases) { Text($0.shortLabel).tag($0.rawValue) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        content
+                    }
+                    .padding(18)
+                    .id(store.selection)
+                }
+                .environment(\.flatSections, true)
+                .textFieldStyle(.roundedBorder)
+
+                if let job = store.selectedJob, !store.isMultiSelection {
+                    Divider()
+                    convertBar(job).padding(14)
+                }
+            } else {
+                VStack(spacing: 8) {
+                    Image(systemName: "sidebar.right").font(.system(size: 28, weight: .light)).foregroundStyle(Theme.inkMuted)
+                    Text("Select a video to see its details and poster.")
+                        .font(.callout).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.center)
+                }
+                .padding(30)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        let tab = InspectorTab(rawValue: tabRaw) ?? .metadata
+        if store.isMultiSelection {
+            let jobs = store.selectedJobs
+            BatchHeader(count: jobs.count)
+            switch tab {
+            case .metadata: BatchMetadataInspector(jobs: jobs)
+            case .output: BatchOutputInspector(jobs: jobs)
+            case .tracks: BatchTracksInspector(jobs: jobs)
+            case .chapters: BatchChaptersInspector(jobs: jobs)
+            }
+        } else if let job = store.selectedJob {
+            switch tab {
+            case .metadata: MetadataInspector(job: job, showArtwork: false)
+            case .output: OutputInspector(job: job)
+            case .tracks: TracksInspector(job: job)
+            case .chapters: ChaptersInspector(job: job)
+            }
+        }
+    }
+
+    @ViewBuilder private func convertBar(_ job: ConversionJob) -> some View {
+        switch job.status {
+        case .ready, .probing:
+            Button {
+                if !job.queued { store.enqueue([job]) }
+                job.needsReview = false
+                store.start(manual: false)
+            } label: {
+                Text(job.queued ? (store.isRunning ? "In the Queue" : "Start Converting") : "Convert This Video")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(job.queued && store.isRunning)
+        case .done, .failed, .cancelled:
+            Button {
+                store.retry(job); store.enqueue([job]); store.start(manual: false)
+            } label: { Text("Convert Again").frame(maxWidth: .infinity) }
+                .controlSize(.large)
+        default:
+            Button { store.cancel(job) } label: { Text("Cancel This Video").frame(maxWidth: .infinity) }
+                .controlSize(.large)
+        }
+    }
+}
+
+/// The poster at the top of the inspector. Drop an image on it, or choose one; it's used at once.
+struct PosterEditor: View {
+    @Environment(QueueStore.self) private var store
+    let job: ConversionJob
+    @State private var targeted = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            PosterImage(job: job, cornerRadius: 6)
+                .frame(width: 110)
+                .overlay {
+                    if targeted {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(Theme.mango, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    }
+                }
+                .onDrop(of: [.fileURL, .image], isTargeted: $targeted) { providers in
+                    PosterDrop.load(providers) { image, file in ArtworkStore.use(image: image, file: file, for: job) }
+                }
+                .help("Drop a JPG or PNG here to use it as the poster")
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Poster").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.inkMuted)
+                Button { choose() } label: { Text("Choose Image…").frame(maxWidth: .infinity) }
+                Button { store.artworkBrowserJob = job } label: { Text("Find Online…").frame(maxWidth: .infinity) }
+                    .disabled(job.metadata.tmdbID == nil && job.metadata.tvdbID == nil)
+                if job.metadata.ownArtworkURL != nil {
+                    Label("Your poster is applied", systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.success)
+                    if job.metadata.artworkURL != nil {
+                        Button("Use the Original") { job.metadata.ownArtworkURL = nil }
+                            .buttonStyle(.link)
+                            .font(.system(size: 12))
+                    }
+                } else if job.metadata.posterURL == nil {
+                    Text("No poster yet. Drop an image on the left or choose one.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .controlSize(.small)
+        }
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.jpeg, .png, .heic, .tiff, .webP]
+        panel.message = "Choose a poster for \(job.tileTitle)"
+        panel.prompt = "Use as Poster"
+        if panel.runModal() == .OK, let url = panel.url, let image = NSImage(contentsOf: url) {
+            ArtworkStore.use(image: image, file: url, for: job)
+        }
+    }
+}
+
+/// Loads a dropped image file, or raw image data, on the main actor.
+enum PosterDrop {
+    static func load(_ providers: [NSItemProvider], use: @escaping @MainActor (NSImage, URL?) -> Void) -> Bool {
+        guard let provider = providers.first else { return false }
+        if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url, let image = NSImage(contentsOf: url) else { return }
+                Task { @MainActor in use(image, url) }
+            }
+            return true
+        }
+        if provider.canLoadObject(ofClass: NSImage.self) {
+            _ = provider.loadObject(ofClass: NSImage.self) { object, _ in
+                guard let image = object as? NSImage else { return }
+                Task { @MainActor in use(image, nil) }
+            }
+            return true
+        }
+        return false
+    }
+}
