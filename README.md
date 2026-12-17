@@ -7,7 +7,7 @@
 <p align="center"><strong>Films and TV shows, ready for every Apple screen.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/akiwumi/mangoflicks/releases/latest/download/MangoFlicks.zip"><strong>⬇&nbsp;&nbsp;Download MangoFlicks for Mac</strong></a>
+  <a href="https://github.com/akiwumi/mangoflicks/releases/latest/download/MangoFlicks.dmg"><strong>⬇&nbsp;&nbsp;Download MangoFlicks for Mac</strong></a>
   <br>
   <sub>Free · macOS 14 or newer · <a href="https://github.com/akiwumi/mangoflicks/releases">or browse all releases</a></sub>
 </p>
@@ -17,20 +17,26 @@ app. Drop in an MKV, AVI, WMV, TS, MOV or MP4 and it finds the title on TMDb or 
 audio language and subtitle it can, converts only what has to be converted, and delivers the finished file to the TV
 app on this Mac or on another Mac in the house. From there it streams to every Apple TV and syncs to iPhone and iPad.
 
-New to this? Download the app above and follow [Install](#install). Developers can [build from source](#build-from-source).
+New to this? Download the app above and follow [Install](#install), then read the [illustrated guide](docs/GUIDE.md). Developers can [build from source](#build-from-source).
 
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/hero.png" alt="The queue as an artwork grid, with one film converting and the Metadata drawer open" width="900">
+  <img src="docs/screenshots/hero.png" alt="The library as a poster grid in dark mode, with the Info panel open beside it" width="900">
   <br>
-  <sub>The queue as an artwork grid. Films and TV episodes are matched with real artwork, one video is converting, and the Metadata drawer is open.</sub>
+  <sub>The library in dark mode. Every film is matched on TMDb with its poster, and the Info panel on the right holds the poster, the match and the details.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/editor.png" alt="The list view with the Tracks drawer showing audio and subtitle options" width="900">
+  <img src="docs/screenshots/editor.png" alt="Films converting, each poster showing its step, a progress bar and what comes next" width="900">
   <br>
-  <sub>The list view with the Tracks drawer: 5.1 audio, a Blu-ray picture subtitle set to be read into text, and a text subtitle that can be burned in.</sub>
+  <sub>Converting. Each poster says which step it has reached, converting, tagging or saving to its folder, with a progress bar and the step that comes next.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/guide/5-select.png" alt="Select mode with three films ticked and the action bar at the bottom" width="900">
+  <br>
+  <sub>Select mode. Tick the films you want, or press ⌘A, then look them up, edit them together or convert just those.</sub>
 </p>
 
 ## Why MangoFlicks
@@ -122,6 +128,9 @@ Legend: ✅ yes · ◐ partly · — no · ? not stated in the app's official li
 | Edit many videos at once | ✅ | ? | ◐ | — | — |
 | Home video, podcast, education kinds | ✅ | ? | ◐ manual | — | — |
 | If/then rules | ✅ | ✅ (Plus) | — | — | — |
+| Saved destinations, file name patterns | ✅ | ✅ | — | ◐ (auto-naming) | ? |
+| Own kind labels (Documentary, Concert) | ✅ | ? | — | — | — |
+| Lookup with no API key to set up | ✅ | ✅ | ✅ | — | — |
 | Lossless H.264/HEVC passthrough | ✅ | ✅ | ✅ remux | — | ? |
 | Hardware encoding (VideoToolbox) | ✅ | ✅ | — (doesn't encode video) | ✅ | ✅ |
 | Device presets + custom | ✅ | ✅ | — | ✅ | ✅ |
@@ -148,7 +157,7 @@ Legend: ✅ yes · ◐ partly · — no · ? not stated in the app's official li
 
 </details>
 
-Compared on 17 December 2026: MangoFlicks 0.4.2 against each app's official listing (iFlicks 3.10, Subler 1.9.1,
+Compared on 17 December 2026: MangoFlicks 0.7.0 against each app's official listing (iFlicks 3.10, Subler 1.9.1,
 HandBrake 1.11.2, Permute 3.11.9). "?" means the listing doesn't mention it; the feature may still exist. Prices may change.
 
 Sources: [iFlicks](https://apps.apple.com/us/app/iflicks/id408937559) ·
@@ -164,24 +173,43 @@ More detail in [docs/COMPARISON.md](docs/COMPARISON.md).
 
 ## Install
 
-1. **Download** [MangoFlicks.zip](https://github.com/akiwumi/mangoflicks/releases/latest/download/MangoFlicks.zip)
-   (about 32 MB) and double-click it to unzip. You get `MangoFlicks.app`.
-2. **Drag MangoFlicks.app into your Applications folder.**
-3. **Open it the first time.** MangoFlicks isn't notarised by Apple yet, so macOS blocks it the first time. Either:
-   - right-click (or Control-click) MangoFlicks in Applications, choose **Open**, then **Open** again; or
-   - try to open it once, then go to **System Settings ▸ Privacy & Security**, scroll down and click **Open Anyway**.
+1. **Download** [MangoFlicks.dmg](https://github.com/akiwumi/mangoflicks/releases/latest/download/MangoFlicks.dmg)
+   and double-click it.
+2. **Drag MangoFlicks onto the Applications folder** beside it, as the arrow in the window shows, then eject the disk
+   image. Everything the app needs is inside it, including the video tools and a TMDb key for looking up films, so
+   there are no accounts to make.
+3. **Open it from Applications.** The first time a finished film goes into the TV app, macOS asks whether MangoFlicks
+   may control TV. Click **OK**.
 
-   You only need to do this once.
-4. **Add a TMDb key.** Make a free account at <https://www.themoviedb.org>, get an API key at
-   <https://www.themoviedb.org/settings/api>, and paste it into MangoFlicks under **Settings ▸ Metadata**.
-5. **Drop in a video.** The first time a file is added to the TV app, macOS asks whether MangoFlicks may control "TV".
-   Click **OK**.
+The disk image also holds **Read Me First.pdf**, the same [illustrated guide](docs/GUIDE.md) that is in this repository.
+
+### If your Mac won't open MangoFlicks
+
+MangoFlicks is not signed by Apple, so the first time you open it macOS stops it and says it can't check the app for
+malicious software, or that it was not opened. Nothing is wrong with the app. Apple simply has no record of it, and you
+only have to let it through once.
+
+1. Open MangoFlicks from Applications. When the warning appears, click **Done** (or **OK**). Don't click Move to Trash.
+2. Open **System Settings** and choose **Privacy & Security** in the sidebar.
+3. Scroll down to **Security**. A line says MangoFlicks was blocked, with an **Open Anyway** button. Click it. The button
+   stays there for about an hour after the warning, so if it has gone, open the app again first.
+4. Type your Mac's password or use Touch ID, then click **Open Anyway** (or **Open**) once more.
+
+From then on it opens like any other app. On macOS 14 you can also Control-click the app in Applications, choose
+**Open**, then **Open** again. If nothing works, open Terminal, paste this line and press Return. It removes the
+download flag macOS put on the app.
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/MangoFlicks.app"
+```
 
 ## Optional setup
 
-- A TheTVDB key (<https://thetvdb.com/api-information>) in Settings ▸ Metadata, with a Test button to check it.
-- OpenSubtitles, SubDL or Wyzie Subs keys in Settings ▸ Subtitles, for subtitle search.
-- Where converted files go, in **Settings ▸ General**. A network drive works too.
+- Your own TMDb key, if you'd rather use it than the built-in one, in **Settings ▸ Lookup**. A TheTVDB key goes there too.
+- OpenSubtitles, SubDL or Wyzie Subs keys in **Settings ▸ Subtitles**, for subtitle search.
+- Where converted files go and what they are called, in **Settings ▸ Output**. A network drive works too.
+
+The [guide](docs/GUIDE.md) walks through the whole app with pictures.
 
 ## Streaming to Apple TV, iPhone and iPad
 
@@ -261,7 +289,10 @@ brew install cmake pkgconf meson ninja autoconf automake libtool   # build tools
 
 This builds the app with the tools inside and installs it in `/Applications`. Leave out `--install` to build into
 `./build` only. To skip the tools, run `brew install ffmpeg atomicparsley` and build with `--no-tools`; the app then
-uses Homebrew's copies. To make the download zip, run `ditto -c -k --keepParent build/MangoFlicks.app build/MangoFlicks.zip`.
+uses Homebrew's copies.
+
+To make the installer, run `./scripts/make-dmg.sh`. It needs `pip install dmgbuild` and Google Chrome (which prints
+the guide to PDF), and writes `dist/MangoFlicks.dmg` with the background, the Applications shortcut and Read Me First.pdf.
 
 ## Development
 

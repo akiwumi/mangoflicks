@@ -534,7 +534,8 @@ struct PosterEditor: View {
                 .help("Drop a JPG or PNG here to use it as the poster")
 
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
+                // Beside a portrait poster the column is narrow, so the buttons stack.
+                (wide ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))) {
                     Button { choose() } label: { Text("Choose Image…").frame(maxWidth: .infinity) }
                     Button { store.artworkBrowserJob = job } label: { Text("Find Posters…").frame(maxWidth: .infinity) }
                         .help("Alternate posters, portrait and landscape, from TMDb and TheTVDB, or a web image search")

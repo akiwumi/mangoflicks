@@ -5,7 +5,7 @@
 <title>MangoFlicks compared</title>
 <!-- Regenerate docs/screenshots/comparison.png with:
      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --hide-scrollbars \
-       --force-device-scale-factor=2 --window-size=1000,1900 \
+       --force-device-scale-factor=2 --window-size=1000,1615 \
        --screenshot=docs/screenshots/comparison.png docs/comparison.html
 -->
 <style>
@@ -71,7 +71,7 @@
   <thead>
     <tr>
       <th>Feature</th>
-      <th class="mf">MangoFlicks<span class="ver">0.4.2</span></th>
+      <th class="mf">MangoFlicks<span class="ver">0.7.0</span></th>
       <th>iFlicks 3<span class="ver">3.10</span></th>
       <th>Subler<span class="ver">1.9.1</span></th>
       <th>HandBrake<span class="ver">1.11.2</span></th>
@@ -81,7 +81,7 @@
   <tbody></tbody>
 </table>
 <p class="foot">
-  Compared on 17 December 2026: MangoFlicks 0.4.2 against each app's official listing (iFlicks 3.10, Subler 1.9.1, HandBrake 1.11.2, Permute 3.11.9).
+  Compared on 17 December 2026: MangoFlicks 0.7.0 against each app's official listing (iFlicks 3.10, Subler 1.9.1, HandBrake 1.11.2, Permute 3.11.9).
   "?" means the listing doesn't mention it; the feature may still exist. Prices may change.<br>
   Sources: apps.apple.com/us/app/iflicks/id408937559 · github.com/SublerApp/Subler · handbrake.fr · apps.apple.com/ca/app/permute-3/id1444998321
 </p>
@@ -96,6 +96,9 @@ const rows = [
   ["Edit many videos at once", "y", "u", "p|queue batch", "n", "n"],
   ["Home video, podcast, education kinds", "y", "u", "p|manual", "n", "n"],
   ["If/then rules", "y", "y|Plus", "n", "n", "n"],
+  ["Saved destinations, file name patterns", "y", "y", "n", "p|auto-naming", "u"],
+  ["Own kind labels (Documentary, Concert)", "y", "u", "n", "n", "n"],
+  ["Lookup with no API key to set up", "y", "y", "y", "n", "n"],
   ["Lossless H.264/HEVC passthrough", "y", "y", "y|remux", "n", "u"],
   ["Hardware encoding (VideoToolbox)", "y", "y", "n|doesn't encode video", "y", "y"],
   ["Device presets + custom", "y", "y", "n", "y", "y"],

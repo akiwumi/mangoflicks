@@ -31,6 +31,10 @@ enum TestHooks {
             convert(path, store: store)
             return
         }
+        if let add = d.string(forKey: "testAddFolder"), !add.isEmpty,
+           let names = try? FileManager.default.contentsOfDirectory(atPath: add) {
+            store.add(urls: names.sorted().map { URL(fileURLWithPath: add).appendingPathComponent($0) })
+        }
         guard let folder = d.string(forKey: "snapshotTo"), !folder.isEmpty else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(4))
@@ -51,6 +55,9 @@ enum TestHooks {
                 job.metadata.artworkURL = nil
                 try? await Task.sleep(for: .seconds(1))
                 snap(dir.appendingPathComponent("3-after-lookup.png"))
+            }
+            if d.bool(forKey: "snapshotGuide") {
+                await snapshotGuide(store: store, dir: dir)
             }
             if d.bool(forKey: "snapshotSteps") {
                 let list = store.orderedJobs
@@ -140,6 +147,51 @@ enum TestHooks {
             }
             try? result.write(toFile: path + ".result", atomically: true, encoding: .utf8)
             NSApp.terminate(nil)
+        }
+    }
+
+    /// -snapshotGuide YES: the pictures for the user guide, at a normal window size.
+    @MainActor
+    static func snapshotGuide(store: QueueStore, dir: URL) async {
+        let d = UserDefaults.standard
+        try? await Task.sleep(for: .seconds(d.double(forKey: "guideWait") > 0 ? d.double(forKey: "guideWait") : 12))
+        guard let main = NSApp.windows.first(where: { $0.isVisible && $0.identifier?.rawValue.hasPrefix("main") == true }) else { return }
+        main.setContentSize(NSSize(width: 1280, height: 780))
+        main.center()
+        NSApp.activate(ignoringOtherApps: true)
+        main.makeKeyAndOrderFront(nil)
+        let list = store.orderedJobs
+        guard let first = list.first else { return }
+        func shot(_ name: String, tab: InspectorTab? = nil) async {
+            if let tab { d.set(tab.rawValue, forKey: "inspectorTab") }
+            try? await Task.sleep(for: .seconds(2.5))
+            snap(dir.appendingPathComponent(name), window: main)
+        }
+        store.select([first.id]); store.selection = first.id
+        await shot("guide-1-library.png", tab: .metadata)
+        await shot("guide-2-output.png", tab: .output)
+        await shot("guide-3-people.png", tab: .people)
+        await shot("guide-4-tracks.png", tab: .tracks)
+        if list.count >= 4 {
+            list[0].status = .converting(0.63); list[0].speed = "4.2× · 6 min left"
+            list[1].status = .tagging
+            list[2].status = .copying(0.41); list[2].speed = "86 MB/s · 1 min left"; list[2].copyTarget = "Films"
+            list[3].status = .ready
+        }
+        store.select([list[2].id]); store.selection = list[2].id
+        await shot("guide-6-progress.png", tab: .output)
+        store.selectMode = true
+        store.select(Set(list.prefix(3).map(\.id)))
+        await shot("guide-5-select.png", tab: .metadata)
+        store.selectMode = false
+        for (tab, name) in [("Output", "guide-7-settings-output.png"), ("General", "guide-8-settings-general.png")] {
+            d.set(tab, forKey: "settingsTab")
+            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView().environment(store)))
+            w.title = "Settings"
+            w.makeKeyAndOrderFront(nil)
+            try? await Task.sleep(for: .seconds(2))
+            snap(dir.appendingPathComponent(name), window: w)
+            w.close()
         }
     }
 

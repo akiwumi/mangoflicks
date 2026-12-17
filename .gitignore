@@ -25,3 +25,4 @@ _backup-*/
 
 # The built-in TMDb key, read by build-app.sh (never committed)
 .tmdb-key
+dist/
