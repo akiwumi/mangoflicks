@@ -86,7 +86,12 @@ struct PosterImage: View {
             .aspectRatio(2 / 3, contentMode: .fit)
             .overlay {
                 if let url = job.metadata.posterURL {
-                    RemoteImage(url: url).aspectRatio(contentMode: .fill)
+                    // Portrait posters fill the frame; landscape art is shown whole over a blurred copy of itself.
+                    ZStack {
+                        RemoteImage(url: url).aspectRatio(contentMode: .fill).blur(radius: 18).opacity(0.6)
+                        RemoteImage(url: url).aspectRatio(contentMode: .fit)
+                    }
+                    .background(Theme.well)
                 } else {
                     VStack(spacing: 6) {
                         Image(systemName: "photo").font(.system(size: 24, weight: .light))
@@ -388,8 +393,8 @@ struct PosterEditor: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Poster").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.inkMuted)
                 Button { choose() } label: { Text("Choose Image…").frame(maxWidth: .infinity) }
-                Button { store.artworkBrowserJob = job } label: { Text("Find Online…").frame(maxWidth: .infinity) }
-                    .disabled(job.metadata.tmdbID == nil && job.metadata.tvdbID == nil)
+                Button { store.artworkBrowserJob = job } label: { Text("Find Posters…").frame(maxWidth: .infinity) }
+                    .help("Alternate posters, portrait and landscape, from TMDb and TheTVDB, or a web image search")
                 if job.metadata.ownArtworkURL != nil {
                     Label("Your poster is applied", systemImage: "checkmark.circle.fill")
                         .font(.system(size: 12, weight: .semibold))

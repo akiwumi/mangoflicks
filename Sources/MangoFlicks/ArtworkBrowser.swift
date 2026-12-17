@@ -13,7 +13,9 @@ struct ArtworkBrowser: View {
     @State private var language = "all"
 
     private var kinds: [ArtworkKind] {
-        ArtworkKind.allCases.filter { k in options.contains { $0.kind == k } }
+        let found = ArtworkKind.allCases.filter { k in options.contains { $0.kind == k } }
+        // With nothing found, still offer both shapes for the web search.
+        return found.isEmpty ? [.poster, .landscape] : found
     }
     private var shown: [ArtworkOption] {
         options.filter { $0.kind == kind && (language == "all" || ($0.language ?? "none") == language) }
@@ -70,7 +72,7 @@ struct ArtworkBrowser: View {
         if loading {
             ProgressView("Searching for artwork…").frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let error {
-            ContentUnavailableView("Couldn't Load Artwork", systemImage: "wifi.exclamationmark",
+            ContentUnavailableView(options.isEmpty && job.metadata.tmdbID == nil && job.metadata.tvdbID == nil ? "Not Matched Yet" : "Couldn't Load Artwork", systemImage: "photo.on.rectangle",
                                    description: Text(error))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if shown.isEmpty {
@@ -137,7 +139,7 @@ struct ArtworkBrowser: View {
                 Label("Search the Web…", systemImage: "safari")
             }
             .glassButton()
-            Text("Found a better image online? Drag it from your browser onto the artwork well in the Metadata drawer.")
+            Text("Found a better image online? Drag it from your browser onto the poster in the details, or onto the film in the grid.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
@@ -176,7 +178,7 @@ struct ArtworkBrowser: View {
         }
         options = all
         if all.isEmpty {
-            error = problems.isEmpty ? "Match the video on TMDb or TheTVDB first." : problems.joined(separator: "\n")
+            error = problems.isEmpty ? "Match the video on TMDb or TheTVDB to see their posters, or press Search the Web… for portrait or landscape images." : problems.joined(separator: "\n")
             return
         }
         let preferred: ArtworkKind
