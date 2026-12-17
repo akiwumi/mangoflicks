@@ -269,12 +269,11 @@ struct OutputSettingsView: View {
 
     var body: some View {
         let _ = (destChanged, presetChanged)
-        Form {
+        Group {
             destinations
             names
             presets
         }
-        .formStyle(.grouped)
         .sheet(item: $editing) { p in
             PresetEditor(preset: p) { saved in
                 var list = PresetStore.all
@@ -544,5 +543,69 @@ struct PresetEditor: View {
             .padding(14)
         }
         .frame(width: 480, height: 520)
+    }
+}
+
+// MARK: - Watch folder options
+
+/// A watch folder's own destination and preset. Empty values follow Settings › Output.
+struct WatchFolderOptions: Codable, Equatable {
+    var destination = ""
+    var preset = ""
+
+    static let key = "watchFolderOptions"
+
+    static var all: [String: WatchFolderOptions] {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return [:] }
+        return (try? JSONDecoder().decode([String: WatchFolderOptions].self, from: data)) ?? [:]
+    }
+
+    static func set(_ options: WatchFolderOptions, for path: String) {
+        var map = all
+        map[path] = options == WatchFolderOptions() ? nil : options
+        UserDefaults.standard.set(try? JSONEncoder().encode(map), forKey: key)
+    }
+
+    /// The options of the watch folder a file was found in.
+    static func forFile(_ file: URL) -> WatchFolderOptions? {
+        let path = file.standardizedFileURL.path
+        return all.filter { path.hasPrefix(URL(fileURLWithPath: $0.key).standardizedFileURL.path + "/") }
+            .max { $0.key.count < $1.key.count }?.value
+    }
+}
+
+/// Destination and preset for the watch folder selected in Settings › Watch Folders.
+struct WatchFolderOptionsView: View {
+    let path: String
+    @State private var options = WatchFolderOptions()
+
+    var body: some View {
+        Section("Videos from “\((path as NSString).lastPathComponent)”") {
+            Picker("Save to", selection: $options.destination) {
+                Text("Default for their kind").tag("")
+                let saved = DestinationStore.all
+                if !saved.isEmpty { Divider() }
+                ForEach(saved) { Text($0.name).tag($0.path) }
+                if !options.destination.isEmpty, !saved.contains(where: { $0.path == options.destination }) {
+                    Text((options.destination as NSString).lastPathComponent).tag(options.destination)
+                }
+                Divider()
+                Text("Choose…").tag("choose")
+            }
+            Picker("Preset", selection: $options.preset) {
+                Text("Default preset").tag("")
+                Divider()
+                ForEach(ConversionPreset.allCases) { Text($0.label).tag($0.rawValue) }
+            }
+        }
+        .onAppear { options = WatchFolderOptions.all[path] ?? WatchFolderOptions() }
+        .onChange(of: path) { options = WatchFolderOptions.all[path] ?? WatchFolderOptions() }
+        .onChange(of: options) { _, new in
+            if new.destination == "choose" {
+                options.destination = DestinationStore.chooseFolder(message: "Choose where videos from this folder go")?.path ?? ""
+                return
+            }
+            WatchFolderOptions.set(new, for: path)
+        }
     }
 }

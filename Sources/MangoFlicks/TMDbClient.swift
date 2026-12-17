@@ -172,7 +172,7 @@ struct TMDbClient {
                               overview: $0.overview ?? "", posterURL: Self.image($0.posterPath, size: "w185"))
             }
         case .movie, .homeVideo, .podcast, .education:
-            var params = ["query": q, "include_adult": "false"]
+            var params = ["query": q, "include_adult": AppSettings.includeAdult ? "true" : "false"]
             if !year.isEmpty { params["year"] = year }
             var hits: SearchResults<MovieHit> = try await get("/search/movie", params)
             // Release years in file names are often off by one; retry without the year.

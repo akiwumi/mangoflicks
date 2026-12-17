@@ -22,3 +22,6 @@ _backup-*/
 *.mp4
 *.avi
 *.ts
+
+# The built-in TMDb key, read by build-app.sh (never committed)
+.tmdb-key

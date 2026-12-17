@@ -200,6 +200,8 @@ enum RatingTable {
 
     /// The country used for ratings: the Mac's region if the table knows it, else the US.
     static var homeCountry: String {
+        let chosen = AppSettings.ratingsCountry
+        if !chosen.isEmpty, byCountry[chosen] != nil { return chosen }
         let region = Locale.current.region?.identifier ?? "US"
         return byCountry[region] != nil ? region : "US"
     }

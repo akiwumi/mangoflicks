@@ -940,6 +940,14 @@ final class QueueStore {
         if !found.isEmpty {
             AppSettings.watchSeen = seen
             add(urls: found)
+            // A watch folder can send its videos to its own destination with its own preset.
+            for file in found {
+                guard let options = WatchFolderOptions.forFile(file),
+                      let job = jobs.first(where: { $0.sourceURL.standardizedFileURL == file.standardizedFileURL })
+                else { continue }
+                if !options.destination.isEmpty { job.destinationOverride = URL(fileURLWithPath: options.destination, isDirectory: true) }
+                if let p = ConversionPreset(rawValue: options.preset) { job.presetOverride = p }
+            }
         }
     }
 }

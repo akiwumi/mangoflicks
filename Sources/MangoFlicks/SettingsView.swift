@@ -2,32 +2,30 @@ import SwiftUI
 import ServiceManagement
 
 struct SettingsView: View {
-    @AppStorage("settingsTab") private var tab = "Workflow"
+    @AppStorage("settingsTab") private var tab = "General"
 
     var body: some View {
         TabView(selection: $tab) {
-            WorkflowSettings()
-                .tabItem { Label("Workflow", systemImage: "arrow.triangle.branch") }.tag("Workflow")
-            AppearanceSettings()
-                .tabItem { Label("Appearance", systemImage: "paintpalette") }.tag("Appearance")
-            OutputSettingsView()
-                .tabItem { Label("Output", systemImage: "tray.and.arrow.down") }.tag("Output")
-            GeneralSettings()
+            pane { AppearanceSettings(); WorkflowSettings(); GeneralSettings() }
                 .tabItem { Label("General", systemImage: "gearshape") }.tag("General")
-            TVSettings()
-                .tabItem { Label("TV App", systemImage: "tv") }.tag("TV App")
-            EncodingSettings()
-                .tabItem { Label("Encoding", systemImage: "film") }.tag("Encoding")
-            MetadataSettings()
-                .tabItem { Label("Metadata", systemImage: "photo.on.rectangle") }.tag("Metadata")
-            SubtitleSettings()
+            pane { OutputSettingsView(); EncodingSettings(); TVSettings() }
+                .tabItem { Label("Output", systemImage: "tray.and.arrow.down") }.tag("Output")
+            pane { MetadataSettings() }
+                .tabItem { Label("Lookup", systemImage: "magnifyingglass") }.tag("Lookup")
+            pane { SubtitleSettings() }
                 .tabItem { Label("Subtitles", systemImage: "captions.bubble") }.tag("Subtitles")
-            RulesSettings()
+            pane { WatchFolderSettings() }
+                .tabItem { Label("Watch Folders", systemImage: "eye") }.tag("Watch Folders")
+            pane { RulesSettings() }
                 .tabItem { Label("Rules", systemImage: "wand.and.stars") }.tag("Rules")
-            ToolsSettings()
-                .tabItem { Label("Tools", systemImage: "wrench.and.screwdriver") }.tag("Tools")
+            pane { ToolsSettings() }
+                .tabItem { Label("Advanced", systemImage: "gearshape.2") }.tag("Advanced")
         }
-        .frame(width: 680, height: 580)
+        .frame(width: 700, height: 620)
+    }
+
+    private func pane<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        Form { content() }.formStyle(.grouped)
     }
 }
 
@@ -68,18 +66,15 @@ private struct WorkflowSettings: View {
     @AppStorage(AppSettings.Key.autoStart) private var autoStart = false
     @AppStorage(AppSettings.Key.holdUncertain) private var holdUncertain = true
     @AppStorage(AppSettings.Key.autoLookup) private var autoLookup = true
-    @AppStorage(AppSettings.Key.watchEnabled) private var watchEnabled = false
     @AppStorage(AppSettings.Key.notifyDone) private var notifyDone = true
     @AppStorage(AppSettings.Key.notifyFailed) private var notifyFailed = true
     @AppStorage(AppSettings.Key.notifyQueue) private var notifyQueue = true
     @AppStorage(AppSettings.Key.showMenuBar) private var showMenuBar = true
-    @State private var folders: [String] = AppSettings.watchFolders
-    @State private var selectedFolder: String?
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginMessage: String?
 
     var body: some View {
-        Form {
+        Group {
             Section("When you add videos") {
                 Toggle("Find metadata and artwork automatically", isOn: $autoLookup)
                 Toggle("Start encoding automatically (skip the queue)", isOn: $autoStart)
@@ -89,6 +84,53 @@ private struct WorkflowSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
+            Section("Notifications") {
+                Toggle("When a video finishes", isOn: $notifyDone)
+                Toggle("When a video fails (with the reason)", isOn: $notifyFailed)
+                Toggle("When the whole queue is done", isOn: $notifyQueue)
+                Text("macOS asks for permission the first time MangoFlicks sends one.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Menu bar and login") {
+                Toggle("Show MangoFlicks in the menu bar", isOn: $showMenuBar)
+                Text("Shows the video being converted, its progress, and Start, Pause and Resume buttons.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Open at login", isOn: $openAtLogin)
+                    .onChange(of: openAtLogin) { _, on in setOpenAtLogin(on) }
+                if let loginMessage {
+                    Text(loginMessage).font(.caption).foregroundStyle(.orange)
+                }
+            }
+        }
+    }
+
+    private func setOpenAtLogin(_ on: Bool) {
+        let service = SMAppService.mainApp
+        do {
+            if on {
+                if service.status != .enabled { try service.register() }
+            } else if service.status == .enabled || service.status == .requiresApproval {
+                try service.unregister()
+            }
+            loginMessage = service.status == .requiresApproval
+                ? "Approve MangoFlicks in System Settings ▸ General ▸ Login Items to finish."
+                : nil
+        } catch {
+            loginMessage = "Couldn't change this: \(error.localizedDescription)"
+            openAtLogin = service.status == .enabled
+        }
+    }
+}
+
+private struct WatchFolderSettings: View {
+    @Environment(QueueStore.self) private var store
+    @AppStorage(AppSettings.Key.watchEnabled) private var watchEnabled = false
+    @State private var folders: [String] = AppSettings.watchFolders
+    @State private var selectedFolder: String?
+
+    var body: some View {
+        Group {
             Section("Watch folders") {
                 Toggle("Process new videos that appear in these folders", isOn: $watchEnabled)
                     .onChange(of: watchEnabled) { store.restartWatching() }
@@ -125,42 +167,9 @@ private struct WorkflowSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
 
-            Section("Notifications") {
-                Toggle("When a video finishes", isOn: $notifyDone)
-                Toggle("When a video fails (with the reason)", isOn: $notifyFailed)
-                Toggle("When the whole queue is done", isOn: $notifyQueue)
-                Text("macOS asks for permission the first time MangoFlicks sends one.")
-                    .font(.caption).foregroundStyle(.secondary)
+            if let selectedFolder {
+                WatchFolderOptionsView(path: selectedFolder)
             }
-
-            Section("Menu bar and login") {
-                Toggle("Show MangoFlicks in the menu bar", isOn: $showMenuBar)
-                Text("Shows the video being converted, its progress, and Start, Pause and Resume buttons.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("Open at login", isOn: $openAtLogin)
-                    .onChange(of: openAtLogin) { _, on in setOpenAtLogin(on) }
-                if let loginMessage {
-                    Text(loginMessage).font(.caption).foregroundStyle(.orange)
-                }
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    private func setOpenAtLogin(_ on: Bool) {
-        let service = SMAppService.mainApp
-        do {
-            if on {
-                if service.status != .enabled { try service.register() }
-            } else if service.status == .enabled || service.status == .requiresApproval {
-                try service.unregister()
-            }
-            loginMessage = service.status == .requiresApproval
-                ? "Approve MangoFlicks in System Settings ▸ General ▸ Login Items to finish."
-                : nil
-        } catch {
-            loginMessage = "Couldn't change this: \(error.localizedDescription)"
-            openAtLogin = service.status == .enabled
         }
     }
 
@@ -177,7 +186,7 @@ private struct GeneralSettings: View {
     @AppStorage(AppSettings.Key.showSplash) private var showSplash = true
 
     var body: some View {
-        Form {
+        Group {
             Section("Network drives") {
                 Toggle("Encode on this Mac, then copy to the network drive", isOn: $encodeLocally)
                 Text("Safer and faster than writing a large video across the network while encoding. Originals on network drives are read directly.")
@@ -201,7 +210,6 @@ private struct GeneralSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -211,7 +219,7 @@ private struct TVSettings: View {
     @AppStorage(AppSettings.Key.remoteTVFolder) private var remoteFolder = ""
 
     var body: some View {
-        Form {
+        Group {
             Section("This Mac") {
                 Toggle("Add finished videos to the TV app on this Mac", isOn: $addToTV)
             }
@@ -240,7 +248,6 @@ private struct TVSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -249,7 +256,7 @@ private struct EncodingSettings: View {
     @AppStorage(AppSettings.Key.deinterlace) private var deinterlace = DeinterlaceMode.automatic.rawValue
 
     var body: some View {
-        Form {
+        Group {
             Section("Speed") {
                 Toggle("Use the Mac's hardware video encoder", isOn: $useHardware)
                 Text("Hardware encoding (VideoToolbox) is many times faster. Software encoding (x264/x265) gives slightly smaller files at the same quality but takes much longer. Presets are in Settings › Output.")
@@ -271,13 +278,16 @@ private struct EncodingSettings: View {
             }
 
         }
-        .formStyle(.grouped)
     }
 }
 
 private struct MetadataSettings: View {
     @AppStorage(AppSettings.Key.tmdbKey) private var tmdbKey = ""
     @AppStorage(AppSettings.Key.metadataLanguage) private var language = "en-US"
+    @AppStorage(AppSettings.Key.ratingsCountry) private var ratingsCountry = ""
+    @AppStorage(AppSettings.Key.includeAdult) private var includeAdult = false
+    @AppStorage(AppSettings.Key.movieArtStyle) private var movieArt = MovieArtStyle.poster.rawValue
+    @AppStorage(AppSettings.Key.tvArtStyle) private var tvArt = TVArtStyle.seasonPoster.rawValue
     @AppStorage(AppSettings.Key.tvdbKey) private var tvdbKey = ""
     @AppStorage(AppSettings.Key.tvdbPin) private var tvdbPin = ""
     @AppStorage(AppSettings.Key.tvShowSource) private var tvSource = TVShowSource.tmdbFirst.rawValue
@@ -286,14 +296,45 @@ private struct MetadataSettings: View {
     @State private var remembered = MatchMemory.count
 
     var body: some View {
-        Form {
-            Section("TMDb (The Movie Database)") {
-                SecureField("API key or Read Access Token", text: $tmdbKey)
-                TextField("Language", text: $language)
-                    .help("TMDb language code, for example en-US, en-GB, fr-FR")
+        Group {
+            Section {
+                LabeledContent("Built-in key") {
+                    Text(AppSettings.builtInTMDbKey.isEmpty ? "Not in this build" : (tmdbKey.isEmpty ? "In use" : "Not used, your own key is set"))
+                        .foregroundStyle(.secondary)
+                }
+                SecureField("Your own key (optional)", text: $tmdbKey)
+                Text("MangoFlicks looks films and TV up with a TMDb key built into the app, so there's nothing to sign up for. If lookups ever stop working, add your own free key and it is used instead.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Link("Get a free key at themoviedb.org/settings/api",
                      destination: URL(string: "https://www.themoviedb.org/settings/api")!)
                     .font(.caption)
+            } header: {
+                Text("TMDb (The Movie Database)")
+            } footer: {
+                Text("This product uses the TMDb API but is not endorsed or certified by TMDb.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Details") {
+                TextField("Language", text: $language)
+                    .help("TMDb language code, for example en-US, en-GB, fr-FR")
+                Picker("Age ratings from", selection: $ratingsCountry) {
+                    Text("This Mac's region (\(Locale.current.region?.identifier ?? "US"))").tag("")
+                    Divider()
+                    ForEach(RatingTable.byCountry.keys.sorted(), id: \.self) { code in
+                        Text(Locale.current.localizedString(forRegionCode: code) ?? code).tag(code)
+                    }
+                }
+                Toggle("Include adult titles in searches", isOn: $includeAdult)
+            }
+            Section("Artwork style") {
+                Picker("Films", selection: $movieArt) {
+                    ForEach(MovieArtStyle.allCases) { Text($0.label).tag($0.rawValue) }
+                }
+                Picker("TV episodes", selection: $tvArt) {
+                    ForEach(TVArtStyle.allCases) { Text($0.label).tag($0.rawValue) }
+                }
+                Text("Landscape artwork fills the TV app's rows. You can still browse every variation for a single video from its Info panel.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("TheTVDB") {
                 SecureField("API key", text: $tvdbKey)
@@ -332,7 +373,6 @@ private struct MetadataSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
         .onAppear { remembered = MatchMemory.count }
     }
 
@@ -355,7 +395,7 @@ private struct ToolsSettings: View {
     @State private var refresh = 0
 
     var body: some View {
-        Form {
+        Group {
             Section("Tools") {
                 tool("ffmpeg")
                 tool("ffprobe")
@@ -378,7 +418,6 @@ private struct ToolsSettings: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
         .onChange(of: ffmpegFolder) { refresh += 1 }
     }
 
@@ -401,7 +440,7 @@ private struct AppearanceSettings: View {
     @AppStorage(AppSettings.Key.defaultMode) private var mode = ProcessingMode.convert.rawValue
 
     var body: some View {
-        Form {
+        Group {
             Section("Look") {
                 Picker("Appearance", selection: $appearance) {
                     ForEach(AppAppearance.allCases) { Text($0.label).tag($0.rawValue) }
@@ -414,16 +453,6 @@ private struct AppearanceSettings: View {
                 Text("Podcasts and education series are grouped the same way. Films and home videos get their own sections.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Artwork style") {
-                Picker("Films", selection: $movieArt) {
-                    ForEach(MovieArtStyle.allCases) { Text($0.label).tag($0.rawValue) }
-                }
-                Picker("TV episodes", selection: $tvArt) {
-                    ForEach(TVArtStyle.allCases) { Text($0.label).tag($0.rawValue) }
-                }
-                Text("Landscape artwork fills the TV app's rows. You can still browse every variation for a single video from its Metadata drawer.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
             Section("New videos") {
                 Picker("Processing", selection: $mode) {
                     ForEach(ProcessingMode.allCases) { Text($0.label).tag($0.rawValue) }
@@ -432,7 +461,6 @@ private struct AppearanceSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -447,7 +475,7 @@ private struct SubtitleSettings: View {
     @State private var saved = false
 
     var body: some View {
-        Form {
+        Group {
             Section("Search") {
                 Picker("Search in", selection: $provider) {
                     Text("All sources").tag("both")
@@ -490,7 +518,6 @@ private struct SubtitleSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -498,7 +525,7 @@ private struct RulesSettings: View {
     @State private var rules: [MetadataRule] = RulesEngine.rules
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 if rules.isEmpty {
                     Text("No rules yet. Rules run when you add a video, for example “If folder path contains Kids, use preset Small file”.")
@@ -516,7 +543,6 @@ private struct RulesSettings: View {
                 Text("If … then")
             }
         }
-        .formStyle(.grouped)
         .onChange(of: rules) { _, new in RulesEngine.rules = new }
     }
 }

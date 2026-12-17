@@ -91,6 +91,15 @@ cp THIRD-PARTY-NOTICES.md "$APP/Contents/Resources/THIRD-PARTY-NOTICES.txt"
 cp -R Resources/Licenses "$APP/Contents/Resources/Licenses"
 
 echo "▸ Signing (ad-hoc)…"
+# The built-in TMDb key: from $MANGOFLICKS_TMDB_KEY, or the git-ignored .tmdb-key file. Never committed.
+TMDB_KEY="${MANGOFLICKS_TMDB_KEY:-}"
+if [ -z "$TMDB_KEY" ] && [ -f .tmdb-key ]; then TMDB_KEY="$(tr -d '[:space:]' < .tmdb-key)"; fi
+if [ -n "$TMDB_KEY" ]; then
+  /usr/libexec/PlistBuddy -c "Add :MFBuiltInTMDbKey string $TMDB_KEY" "$APP/Contents/Info.plist" >/dev/null
+  echo "▸ Built-in TMDb key added"
+else
+  echo "▸ No built-in TMDb key (set MANGOFLICKS_TMDB_KEY or write .tmdb-key); users add their own"
+fi
 xattr -cr "$APP"   # Finder metadata on copied files makes codesign refuse
 codesign --force --deep --sign - "$APP"
 

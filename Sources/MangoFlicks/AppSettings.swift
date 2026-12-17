@@ -68,6 +68,8 @@ enum AppSettings {
         static let remoteTVFolder = "remoteTVFolder"
         static let afterConversion = "afterConversion"
         static let tmdbKey = "tmdbKey"
+        static let includeAdult = "includeAdult"
+        static let ratingsCountry = "ratingsCountry"
         static let autoLookup = "autoLookup"
         static let ffmpegFolder = "ffmpegFolder"
         static let metadataLanguage = "metadataLanguage"
@@ -251,9 +253,19 @@ enum AppSettings {
         get { Set(d.stringArray(forKey: Key.watchSeen) ?? []) }
         set { d.set(Array(newValue.suffix(5000)), forKey: Key.watchSeen) }
     }
+    /// The user's own TMDb key when they've set one, otherwise the key built into the app.
     static var tmdbKey: String {
+        let own = ownTMDbKey
+        return own.isEmpty ? builtInTMDbKey : own
+    }
+    static var ownTMDbKey: String {
         (d.string(forKey: Key.tmdbKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
+    static var builtInTMDbKey: String {
+        (Bundle.main.object(forInfoDictionaryKey: "MFBuiltInTMDbKey") as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    static var includeAdult: Bool { d.bool(forKey: Key.includeAdult) }
+    static var ratingsCountry: String { d.string(forKey: Key.ratingsCountry) ?? "" }
     static var autoLookup: Bool { d.bool(forKey: Key.autoLookup) }
     static var ffmpegFolder: String { d.string(forKey: Key.ffmpegFolder) ?? "" }
     static var metadataLanguage: String {
