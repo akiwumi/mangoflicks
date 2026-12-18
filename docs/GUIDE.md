@@ -1,6 +1,6 @@
 # MangoFlicks guide
 
-Version 0.7.1. How to install MangoFlicks and use it, step by step.
+Version 0.7.2. How to install MangoFlicks and use it, step by step.
 
 **Contents:** [Install MangoFlicks](#install-mangoflicks) · [If your Mac won't open it](#if-your-mac-won-t-open-it) · [The window](#the-window) · [Add your films](#add-your-films) · [Check the details](#check-the-details) · [Where it goes and what it's called](#where-it-goes-and-what-it-s-called) · [Sound, subtitles and chapters](#sound-subtitles-and-chapters) · [Work on many films at once](#work-on-many-films-at-once) · [Convert](#convert) · [Settings worth knowing](#settings-worth-knowing) · [How MangoFlicks compares](#how-mangoflicks-compares) · [Credits](#credits)
 
