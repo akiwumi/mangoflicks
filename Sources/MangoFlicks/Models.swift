@@ -161,7 +161,7 @@ enum TVArtStyle: String, CaseIterable, Identifiable {
     }
 }
 
-/// A preset: one of the five built in, or one the user made in Settings › Output (raw value "user:<id>").
+/// A preset: one of the built-in ones, or one the user made in Settings › Output (raw value "user:<id>").
 struct ConversionPreset: Hashable, Identifiable {
     let rawValue: String
     private init(raw: String) { rawValue = raw }
@@ -170,7 +170,9 @@ struct ConversionPreset: Hashable, Identifiable {
     static let allDevices = ConversionPreset(raw: "allDevices")
     static let appleTV4K = ConversionPreset(raw: "appleTV4K")
     static let compact = ConversionPreset(raw: "compact")
-    static let builtIns: [ConversionPreset] = [.smart, .allDevices, .appleTV4K, .compact]
+    /// Re-encodes HEVC (H.265) sources as H.264 at their own size, turning HDR into SDR.
+    static let toH264 = ConversionPreset(raw: "toH264")
+    static let builtIns: [ConversionPreset] = [.smart, .allDevices, .toH264, .appleTV4K, .compact]
 
     /// The built-in presets, then the user's own.
     static var allCases: [ConversionPreset] { builtIns + PresetStore.all.map { ConversionPreset(user: $0) } }
@@ -195,6 +197,7 @@ struct ConversionPreset: Hashable, Identifiable {
         case "allDevices": return "All Apple devices (H.264 1080p)"
         case "appleTV4K": return "Apple TV 4K (HEVC, keeps 4K)"
         case "compact": return "Small file (HEVC 720p)"
+        case "toH264": return "HEVC to H.264 (keeps size)"
         default: return userPreset?.name ?? "Missing preset"
         }
     }
@@ -209,6 +212,8 @@ struct ConversionPreset: Hashable, Identifiable {
             return "HEVC at the source resolution, including 4K and 10-bit. Best quality per GB for Apple TV 4K and recent devices."
         case "compact":
             return "HEVC scaled down to 720p with stereo audio only. Good for iPhone and iPad storage."
+        case "toH264":
+            return "Re-encodes H.265 (HEVC) films as H.264 at their original resolution. H.264 sources are copied untouched. HDR is turned into SDR, because H.264 can't carry HDR."
         default:
             return userPreset.map { $0.summary } ?? "This preset was deleted. The Smart preset is used instead."
         }
@@ -228,6 +233,10 @@ struct ConversionPreset: Hashable, Identifiable {
         case "compact":
             return EncodingProfile(codec: .hevc, maxHeight: 720, quality: .small, copyCompatible: true,
                                    includeSurround: false, stereoBitrate: 128, keepSubtitles: true)
+        case "toH264":
+            return EncodingProfile(codec: .h264, maxHeight: 0, quality: .high, copyCompatible: true,
+                                   includeSurround: true, stereoBitrate: 192, keepSubtitles: true,
+                                   toneMapHDR: true)
         default:
             return userPreset?.profile ?? ConversionPreset.smart.profile
         }
@@ -246,7 +255,7 @@ struct EncodingProfile: Equatable {
     /// AAC stereo bitrate in kbit/s.
     var stereoBitrate: Int
     var keepSubtitles: Bool
-    /// Custom preset only: turn HDR into SDR instead of keeping it (needs ffmpeg's zscale filter).
+    /// Turn HDR into SDR instead of keeping it (needs ffmpeg's zscale filter).
     var toneMapHDR: Bool = false
 }
 

@@ -160,7 +160,7 @@ Status key: ✅ built · 🔧 in progress · ⬜ to do
 ## Phase 5: Encoding options and edge cases ✅ presets / ⬜ edge cases
 **Goal:** the right result for unusual sources.
 
-- ✅ Presets: Smart, All devices (H.264 1080p), Apple TV 4K (HEVC), Small file (HEVC 720p), Custom
+- ✅ Presets: Smart, All devices (H.264 1080p), HEVC to H.264 (keeps size), Apple TV 4K (HEVC), Small file (HEVC 720p), Custom
 - ✅ Custom options: codec, maximum resolution, quality, stereo bitrate, surround on or off, subtitles on or off, copy-if-compatible, hardware or software encoder
 - ✅ HDR10 / HLG / Dolby Vision: HEVC Main10 with BT.2020 tags and mastering display / MaxCLL when re-encoding (H.264
   presets switch to HEVC with a note); DV profile 5 copied as dvh1 and 8.x as hvc1 with the dvcC box; profile 7 keeps its
