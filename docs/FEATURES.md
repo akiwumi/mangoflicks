@@ -37,8 +37,8 @@ Version 0.7.1. Everything below is built into the app, including the tools it ne
 
 - **Smart passthrough.** H.264 and HEVC video is copied untouched, which is fast and loses no quality.
 - **Hardware encoding** with VideoToolbox for everything else, with a software encoder as an option.
-- **Presets:** Smart (fastest), All Apple devices (H.264 up to 1080p), Apple TV 4K (HEVC, keeps 4K and 10-bit),
-  Small file (HEVC 720p) and Custom.
+- **Presets:** Smart (fastest), All Apple devices (H.264 up to 1080p), HEVC to H.264 (re-encodes H.265 films as
+  H.264 at their own size, HDR turned into SDR), Apple TV 4K (HEVC, keeps 4K and 10-bit), Small file (HEVC 720p) and Custom.
 - **Custom preset:** codec, maximum resolution, quality, stereo bitrate, surround on or off, subtitles on or off, and
   whether compatible video is copied as it is.
 - **Every tag the TV app and iTunes know**, in sections you can open and close: tagline, release or air date,
