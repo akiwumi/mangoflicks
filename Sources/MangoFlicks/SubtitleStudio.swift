@@ -18,48 +18,87 @@ enum SubtitleText {
     // MARK: Reading files
 
     static func load(_ url: URL) throws -> [SubtitleCue] {
-        let data = try Data(contentsOf: url)
-        let text = String(data: data, encoding: .utf8)
-            ?? String(data: data, encoding: .windowsCP1252)
-            ?? String(decoding: data, as: UTF8.self)
-        switch url.pathExtension.lowercased() {
-        case "ass", "ssa": return parseASS(text)
-        default: return parseSRT(text)   // SRT and WebVTT share the same cue shape
-        }
+        let text = try SubtitleFiles.decode(Data(contentsOf: url))
+        return SubtitleFiles.cues(in: text, format: SubtitleFiles.format(of: text, fallback: url.pathExtension.lowercased()))
     }
 
-    static func parseSRT(_ text: String) -> [SubtitleCue] {
+    /// SRT and WebVTT. Goes by the timing lines, so a missing or extra blank line loses nothing.
+    /// With `keepStyle`, bold, italic and underline tags stay in the text.
+    static func parseSRT(_ text: String, keepStyle: Bool = false) -> [SubtitleCue] {
         let normal = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let isVTT = normal.trimmingCharacters(in: .whitespacesAndNewlines.union(["\u{FEFF}"])).hasPrefix("WEBVTT")
         var cues: [SubtitleCue] = []
-        for block in normal.components(separatedBy: "\n\n") {
-            let lines = block.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-            guard let timeIndex = lines.firstIndex(where: { $0.contains("-->") }) else { continue }
-            let parts = lines[timeIndex].components(separatedBy: "-->")
-            guard parts.count == 2, let s = time(parts[0]), let e = time(parts[1].split(separator: " ").first.map(String.init) ?? "")
-            else { continue }
-            let body = lines[(timeIndex + 1)...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !body.isEmpty { cues.append(SubtitleCue(start: s, end: e, text: stripTags(body))) }
+        var current: (start: Double, end: Double)?
+        var body: [String] = []
+
+        func finish(beforeNextCue: Bool) {
+            defer { current = nil; body = [] }
+            guard let c = current else { return }
+            // The next cue's number (and blank lines) were collected along with this cue's text.
+            while body.last?.isEmpty == true { body.removeLast() }
+            if beforeNextCue, !isVTT, let last = body.last, Int(last) != nil { body.removeLast() }
+            var t = body.filter { !$0.isEmpty }.joined(separator: "\n")
+            t = stripTags(t, keepStyle: keepStyle)
+            if isVTT {
+                for (entity, character) in [("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " "), ("&lrm;", ""), ("&rlm;", ""), ("&amp;", "&")] {
+                    t = t.replacingOccurrences(of: entity, with: character)
+                }
+            }
+            t = t.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !t.isEmpty { cues.append(SubtitleCue(start: c.start, end: c.end, text: t)) }
         }
+        for raw in normal.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.contains("-->") {
+                let parts = line.components(separatedBy: "-->")
+                if parts.count == 2, let s = time(parts[0]), let e = time(parts[1].split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "") {
+                    finish(beforeNextCue: true)
+                    current = (s, e)
+                    continue
+                }
+            }
+            guard current != nil else { continue }
+            // In WebVTT a blank line always ends the cue; notes and styles can follow.
+            if line.isEmpty, isVTT { finish(beforeNextCue: false); continue }
+            body.append(line)
+        }
+        finish(beforeNextCue: false)
         return cues.sorted { $0.start < $1.start }
     }
 
-    static func parseASS(_ text: String) -> [SubtitleCue] {
+    static func parseASS(_ text: String, keepStyle: Bool = false) -> [SubtitleCue] {
         var cues: [SubtitleCue] = []
         var format: [String] = []
+        var inEvents = false
         for raw in text.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.lowercased().hasPrefix("format:"), format.isEmpty || line.lowercased().contains("text") {
+            let lower = line.lowercased()
+            if line.hasPrefix("[") {
+                inEvents = lower.hasPrefix("[events]")
+            } else if inEvents, lower.hasPrefix("format:") {
                 format = line.dropFirst(7).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
-            } else if line.lowercased().hasPrefix("dialogue:") {
-                let n = max(format.count, 10)
+            } else if lower.hasPrefix("dialogue:") {
+                let n = format.isEmpty ? 10 : format.count
                 let fields = line.dropFirst(9).split(separator: ",", maxSplits: n - 1, omittingEmptySubsequences: false)
                     .map { $0.trimmingCharacters(in: .whitespaces) }
                 let idx = { (name: String, fallback: Int) in format.firstIndex(of: name) ?? fallback }
                 let si = idx("start", 1), ei = idx("end", 2), ti = idx("text", n - 1)
-                guard fields.count > ti, let s = time(fields[si]), let e = time(fields[ei]) else { continue }
-                var body = fields[ti].replacingOccurrences(of: "\\N", with: "\n").replacingOccurrences(of: "\\n", with: "\n")
+                guard fields.count > max(ti, si, ei), let s = time(fields[si]), let e = time(fields[ei]) else { continue }
+                var body = fields[ti]
+                // Shapes drawn with \p1 aren't text.
+                if body.range(of: #"\{[^}]*\\p[1-9]"#, options: .regularExpression) != nil { continue }
+                body = body.replacingOccurrences(of: "\\N", with: "\n").replacingOccurrences(of: "\\n", with: "\n")
+                    .replacingOccurrences(of: "\\h", with: " ")
+                if keepStyle {
+                    body = body.replacingOccurrences(of: #"\{[^}]*\\i1[^}]*\}"#, with: "<i>", options: .regularExpression)
+                        .replacingOccurrences(of: #"\{[^}]*\\i0[^}]*\}"#, with: "</i>", options: .regularExpression)
+                    let open = body.components(separatedBy: "<i>").count, closed = body.components(separatedBy: "</i>").count
+                    if open == 1 { body = body.replacingOccurrences(of: "</i>", with: "") }
+                    else if open > closed { body += "</i>" }
+                }
                 body = body.replacingOccurrences(of: #"\{[^}]*\}"#, with: "", options: .regularExpression)
-                if !body.trimmingCharacters(in: .whitespaces).isEmpty { cues.append(SubtitleCue(start: s, end: e, text: body)) }
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !body.isEmpty { cues.append(SubtitleCue(start: s, end: e, text: body)) }
             }
         }
         return cues.sorted { $0.start < $1.start }
@@ -74,8 +113,8 @@ enum SubtitleText {
         return nums.reduce(0) { $0 * 60 + $1 }
     }
 
-    static func stripTags(_ s: String) -> String {
-        s.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+    static func stripTags(_ s: String, keepStyle: Bool = false) -> String {
+        s.replacingOccurrences(of: keepStyle ? #"<(?!/?[ibuIBU]>)[^>]+>"# : #"<[^>]+>"#, with: "", options: .regularExpression)
             .replacingOccurrences(of: #"\{[^}]*\}"#, with: "", options: .regularExpression)
     }
 
@@ -136,6 +175,27 @@ enum SubtitleText {
             guard !lines.isEmpty else { return nil }
             return SubtitleCue(start: c.start, end: c.end, text: oneLine ? lines.joined(separator: " ") : lines.joined(separator: "\n"))
         }
+    }
+
+    /// One caption at a time: where cues overlap, their lines are shown together. Text tracks in an
+    /// .m4v can't hold overlapping captions.
+    static func flatten(_ cues: [SubtitleCue]) -> [SubtitleCue] {
+        let sorted = cues.filter { $0.end > $0.start }.sorted { $0.start < $1.start }
+        let times = Set(sorted.flatMap { [$0.start, $0.end] }).sorted()
+        var out: [SubtitleCue] = []
+        var active: [SubtitleCue] = []
+        var next = 0
+        for (start, end) in zip(times, times.dropFirst()) {
+            active.removeAll { $0.end <= start }
+            while next < sorted.count, sorted[next].start <= start { active.append(sorted[next]); next += 1 }
+            guard !active.isEmpty else { continue }
+            var lines: [String] = []
+            for c in active where !lines.contains(c.text) { lines.append(c.text) }
+            let text = lines.joined(separator: "\n")
+            if let last = out.last, last.text == text, last.end == start { out[out.count - 1].end = end }
+            else { out.append(SubtitleCue(start: start, end: end, text: text)) }
+        }
+        return out.filter { $0.end - $0.start >= 0.04 }
     }
 
     /// Lines from `other` that overlap each cue of `base`, so stacked tracks share the base timing.

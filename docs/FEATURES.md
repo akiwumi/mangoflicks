@@ -79,6 +79,9 @@ Version 0.7.3. Everything below is built into the app, including the tools it ne
 ## Subtitles
 
 - **Text subtitles are kept**, in every language the file has, along with sidecar `.srt` files next to the video.
+- **Any text encoding.** Subtitle files are converted to UTF-8 first, so accents and non-Latin letters aren't lost.
+- **Made for Apple's players:** the subtitles you add come first in the menu and forced ones last, and the finished
+  file is checked to hold every line.
 - **Picture subtitles to text.** PGS (Blu-ray), VobSub (DVD) and DVB (TV) subtitles are read with Apple's Vision OCR,
   keeping their language and forced flag. Only frames where the subtitle changes are read, so it is quick.
 - **Burn-in** for one subtitle track, text or picture.

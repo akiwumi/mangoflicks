@@ -70,6 +70,17 @@ enum ConversionPlanner {
                     settings: settings, output: output)
     }
 
+    /// Goes into the file as a text track that can be turned on and off.
+    static func isSoftTrack(_ t: SubtitleTrack) -> Bool { t.include && !t.burnIn && !t.isImageBased }
+
+    /// The text tracks in the order they're written, which is the order of the player's menu: your
+    /// default, then the ones you added, then those that came with the film, and forced ones last.
+    static func softTracks(_ all: [SubtitleTrack]) -> [SubtitleTrack] {
+        func rank(_ t: SubtitleTrack) -> Int { t.isDefault ? 0 : t.isForced ? 3 : t.addedByUser ? 1 : 2 }
+        return all.filter(isSoftTrack).enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+
     static func plan(_ job: Job, settings: ConversionSettings, output: URL) -> ConversionPlan {
         let probe = job.probe
         var inputs: [String] = ["-hide_banner", "-y", "-nostdin", "-loglevel", "error",
@@ -81,7 +92,7 @@ enum ConversionPlanner {
         let profile = settings.profile
 
         // Extra inputs first: subtitle files, then the burn-in image track, chapters, artwork.
-        let softSubs = job.subtitles.filter { $0.include && !$0.burnIn && !$0.isImageBased }
+        let softSubs = softTracks(job.subtitles)
         var subInputs: [UUID: Int] = [:]
         for sub in softSubs {
             if case .file(let url) = sub.source {
@@ -291,7 +302,9 @@ enum ConversionPlanner {
             case .embedded(let index, _): outputs += ["-map", "0:\(index)"]
             case .file: outputs += ["-map", "\(subInputs[sub.id] ?? 0):0"]
             }
-            outputs += ["-c:s:\(si)", "mov_text"]
+            // Milliseconds: with ffmpeg's own microseconds, a gap of over 35 minutes between two
+            // lines (common in forced tracks) overflows and every later line shows at the wrong time.
+            outputs += ["-c:s:\(si)", "mov_text", "-time_base:s:\(si)", "1:1000"]
             if sub.language != "und" { outputs += ["-metadata:s:s:\(si)", "language=\(sub.language)"] }
             if !sub.title.isEmpty { outputs += ["-metadata:s:s:\(si)", "handler_name=\(sub.title)"] }
             var disposition: [String] = []
@@ -463,7 +476,7 @@ enum ConversionPlanner {
             .filter { exts.contains($0.pathExtension.lowercased()) }
             .filter { url in
                 let inSubsFolder = url.deletingLastPathComponent() != folder
-                return url.lastPathComponent.hasPrefix(base + ".") || (inSubsFolder && isOnlyVideo(source))
+                return url.lastPathComponent.hasPrefix(base + ".") || namesOnlyLanguage(url, after: base) || (inSubsFolder && isOnlyVideo(source))
                     || url.deletingLastPathComponent().lastPathComponent == base
             }
             .filter { seen.insert($0.path).inserted }
@@ -471,10 +484,21 @@ enum ConversionPlanner {
             .map { file in
                 let middle = file.deletingPathExtension().lastPathComponent
                 let tail = middle.hasPrefix(base) ? String(middle.dropFirst(base.count)) : middle
-                let lang = tail.split { $0 == "." || $0 == "_" || $0 == " " }
+                let lang = tail.split { !$0.isLetter }
                     .compactMap { Languages.alpha3(String($0)) }.first
                 return (file, lang)
             }
+    }
+
+    /// "Film [Forced].srt" or "Film_en.srt", but not "Film 2.srt" or "Film Returns.srt".
+    private static func namesOnlyLanguage(_ url: URL, after base: String) -> Bool {
+        let name = url.deletingPathExtension().lastPathComponent
+        guard name.hasPrefix(base), let next = name.dropFirst(base.count).first, " [(_-".contains(next) else { return false }
+        let words = name.dropFirst(base.count).lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        return !words.isEmpty && words.allSatisfy {
+            ["forced", "sdh", "cc", "hi", "default"].contains($0)
+                || Languages.alpha3($0).flatMap { Locale.LanguageCode($0).identifier(.alpha2) } != nil
+        }
     }
 
     /// True when the video is the only one in its folder, so a "Subs" folder must belong to it.

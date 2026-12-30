@@ -393,20 +393,26 @@ final class ConversionJob: Identifiable {
             // Picture subtitles (PGS, VobSub, DVB) are read into text with OCR by default.
             t.include = profile.keepSubtitles && (!t.isImageBased || t.canOCR)
             t.ocr = t.isImageBased && t.canOCR
-            t.isForced = (s.disposition?["forced"] ?? 0) == 1
+            t.isForced = (s.disposition?["forced"] ?? 0) == 1 || (s.title ?? "").lowercased().contains("forced")
             return t
         }
+        let film = sourceURL.deletingPathExtension().lastPathComponent
         for file in ConversionPlanner.externalSubtitles(for: sourceURL) {
-            var t = SubtitleTrack.fromFile(file.0)
+            var t = SubtitleTrack.fromFile(file.0, baseName: film)
             if t.language == "und", let lang = file.1 {
                 t.language = lang
-                t.title = Languages.name(lang)
+                t.title = Languages.name(lang) + (t.isForced ? " (forced)" : "")
             }
             t.include = profile.keepSubtitles
             t.ocr = t.isImageBased
             subs.append(t)
         }
-        subtitles = subs
+        // Subtitles you added while the file was still being read stay, with the choices you made.
+        let mine = subtitles.filter { t in
+            guard case .file = t.source else { return false }
+            return t.addedByUser
+        }
+        subtitles = subs.filter { s in !mine.contains { $0.source == s.source } } + mine
         chapters = (probe.chapters ?? []).enumerated().map { n, c in
             ChapterMark(start: Double(c.startTime ?? "") ?? 0,
                         title: c.tags?["title"] ?? "Chapter \(n + 1)")
@@ -416,9 +422,17 @@ final class ConversionJob: Identifiable {
     func addSubtitleFiles(_ urls: [URL]) {
         for url in urls where SubtitleTrack.fileExtensions.contains(url.pathExtension.lowercased()) {
             guard !subtitles.contains(where: { $0.source == .file(url) }) else { continue }
-            var t = SubtitleTrack.fromFile(url)
+            var t = SubtitleTrack.fromFile(url, baseName: sourceURL.deletingPathExtension().lastPathComponent)
             t.ocr = t.isImageBased
+            t.addedByUser = true
+            if t.language == "und", !t.isImageBased, let lang = SubtitleFiles.language(of: url) {
+                t.language = lang
+                t.title = Languages.name(lang) + (t.isForced ? " (forced)" : "")
+            }
             subtitles.append(t)
+            if status.isActive {
+                notes.append("“\(url.lastPathComponent)” was added after converting had started, so it isn't in this copy. Choose Convert Again when it's done.")
+            }
         }
     }
 }

@@ -79,6 +79,7 @@ struct WyzieClient {
         let (data, response) = try await URLSession.shared.data(for: req)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200, !data.isEmpty else { throw WyzieError.http(code, "") }
+        try SubtitleFiles.check(data, name: result.fileName)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let lang = result.language.isEmpty ? "und" : result.language
         let ext = ["srt", "ass", "ssa", "vtt"].contains(result.format) ? result.format : "srt"
