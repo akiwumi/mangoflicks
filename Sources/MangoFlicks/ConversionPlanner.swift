@@ -476,7 +476,7 @@ enum ConversionPlanner {
             .filter { exts.contains($0.pathExtension.lowercased()) }
             .filter { url in
                 let inSubsFolder = url.deletingLastPathComponent() != folder
-                return url.lastPathComponent.hasPrefix(base + ".") || (inSubsFolder && isOnlyVideo(source))
+                return url.lastPathComponent.hasPrefix(base + ".") || namesOnlyLanguage(url, after: base) || (inSubsFolder && isOnlyVideo(source))
                     || url.deletingLastPathComponent().lastPathComponent == base
             }
             .filter { seen.insert($0.path).inserted }
@@ -484,10 +484,21 @@ enum ConversionPlanner {
             .map { file in
                 let middle = file.deletingPathExtension().lastPathComponent
                 let tail = middle.hasPrefix(base) ? String(middle.dropFirst(base.count)) : middle
-                let lang = tail.split { $0 == "." || $0 == "_" || $0 == " " }
+                let lang = tail.split { !$0.isLetter }
                     .compactMap { Languages.alpha3(String($0)) }.first
                 return (file, lang)
             }
+    }
+
+    /// "Film [Forced].srt" or "Film_en.srt", but not "Film 2.srt" or "Film Returns.srt".
+    private static func namesOnlyLanguage(_ url: URL, after base: String) -> Bool {
+        let name = url.deletingPathExtension().lastPathComponent
+        guard name.hasPrefix(base), let next = name.dropFirst(base.count).first, " [(_-".contains(next) else { return false }
+        let words = name.dropFirst(base.count).lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        return !words.isEmpty && words.allSatisfy {
+            ["forced", "sdh", "cc", "hi", "default"].contains($0)
+                || Languages.alpha3($0).flatMap { Locale.LanguageCode($0).identifier(.alpha2) } != nil
+        }
     }
 
     /// True when the video is the only one in its folder, so a "Subs" folder must belong to it.

@@ -89,10 +89,16 @@ enum SubtitleText {
                 if body.range(of: #"\{[^}]*\\p[1-9]"#, options: .regularExpression) != nil { continue }
                 body = body.replacingOccurrences(of: "\\N", with: "\n").replacingOccurrences(of: "\\n", with: "\n")
                     .replacingOccurrences(of: "\\h", with: " ")
-                let italic = keepStyle && body.range(of: #"^\{[^}]*\\i1"#, options: .regularExpression) != nil
+                if keepStyle {
+                    body = body.replacingOccurrences(of: #"\{[^}]*\\i1[^}]*\}"#, with: "<i>", options: .regularExpression)
+                        .replacingOccurrences(of: #"\{[^}]*\\i0[^}]*\}"#, with: "</i>", options: .regularExpression)
+                    let open = body.components(separatedBy: "<i>").count, closed = body.components(separatedBy: "</i>").count
+                    if open == 1 { body = body.replacingOccurrences(of: "</i>", with: "") }
+                    else if open > closed { body += "</i>" }
+                }
                 body = body.replacingOccurrences(of: #"\{[^}]*\}"#, with: "", options: .regularExpression)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-                if !body.isEmpty { cues.append(SubtitleCue(start: s, end: e, text: italic ? "<i>\(body)</i>" : body)) }
+                if !body.isEmpty { cues.append(SubtitleCue(start: s, end: e, text: body)) }
             }
         }
         return cues.sorted { $0.start < $1.start }
