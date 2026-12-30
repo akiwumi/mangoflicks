@@ -67,7 +67,9 @@ Tracks lists every audio track and subtitle. Untick the ones you don't want, set
 
 <p align="center"><img src="guide/5-select.png" alt="Select mode: tick the films you want, then act on all of them from the bar at the bottom." width="900"><br><sub>Select mode: tick the films you want, then act on all of them from the bar at the bottom.</sub></p>
 
-Click Select in the toolbar and a circle appears on every poster. Click the films you want, or press ⌘A to take all of them, then use the bar at the bottom: Look Up fetches their details, Edit Together opens the details column so one change (a preset, a folder, a genre, a kind) applies to all of them, and Convert sends just those films. Click Done or press Esc to finish. ⌘-click and ⇧-click work without Select mode too.
+Click Select in the toolbar and a circle appears on every poster. Click the films you want, or press ⌘A to take all of them, then use the bar at the bottom: Look Up fetches their details, Set Poster puts one poster on all of them, Edit Together opens the details column so one change (a preset, a folder, a genre, a kind) applies to all of them, and Convert sends just those films. Click Done or press Esc to finish. ⌘-click and ⇧-click work without Select mode too.
+
+To give several clips the same poster, select them and drop a picture on any one of them. You can also use Set Poster in the bar, or right-click a selected clip and choose Poster for All, to pick an image file or browse TMDb. ⌘Z puts the old posters back.
 
 ## Convert
 

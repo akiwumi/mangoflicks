@@ -1,10 +1,13 @@
 import SwiftUI
 
 /// Preview window that fetches poster and landscape variations from TMDb and TheTVDB
-/// (and can open a web image search).
+/// (and can open a web image search). Opened for one of several selected videos, the choice applies to all of them.
 struct ArtworkBrowser: View {
+    @Environment(QueueStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let job: ConversionJob
+    /// The main window's undo manager: the sheet's own goes away with the sheet.
+    let undo: UndoManager?
     @State private var options: [ArtworkOption] = []
     @State private var kind: ArtworkKind = .poster
     @State private var selected: ArtworkOption?
@@ -23,6 +26,7 @@ struct ArtworkBrowser: View {
     private var languages: [String] {
         Array(Set(options.filter { $0.kind == kind }.map { $0.language ?? "none" })).sorted()
     }
+    private var targets: [ConversionJob] { store.targets(for: job) }
     private var name: String { job.metadata.kind == .tvShow ? job.metadata.showName : job.metadata.title }
     private var sources: String {
         let names = Array(Set(options.map(\.source))).sorted()
@@ -33,8 +37,8 @@ struct ArtworkBrowser: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Artwork for \(name)").font(.title3.weight(.semibold))
-                    Text("Variations from \(sources). Landscape art suits the TV app's rows.")
+                    Text(targets.count > 1 ? "One poster for \(targets.count) videos" : "Artwork for \(name)").font(.title3.weight(.semibold))
+                    Text("\(targets.count > 1 ? "Artwork for \(name)" : "Variations") from \(sources). Landscape art suits the TV app's rows.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -121,7 +125,7 @@ struct ArtworkBrowser: View {
             Button {
                 if let selected { use(selected) }
             } label: {
-                Label("Use as Artwork", systemImage: "checkmark").frame(maxWidth: .infinity)
+                Label(targets.count > 1 ? "Use for All \(targets.count)" : "Use as Artwork", systemImage: "checkmark").frame(maxWidth: .infinity)
             }
             .glassButton(prominent: true)
             .disabled(selected == nil)
@@ -190,9 +194,7 @@ struct ArtworkBrowser: View {
     }
 
     private func use(_ option: ArtworkOption) {
-        job.metadata.artworkURL = option.url(size: option.kind.isLandscape ? "w1280" : "w780")
-        job.metadata.ownArtworkURL = nil
-        if option.kind.isLandscape { job.metadata.backdropURL = option.url(size: "w780") }
+        store.usePoster(option, for: targets, undo: undo)
         dismiss()
     }
 
