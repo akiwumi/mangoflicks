@@ -396,8 +396,9 @@ final class ConversionJob: Identifiable {
             t.isForced = (s.disposition?["forced"] ?? 0) == 1 || (s.title ?? "").lowercased().contains("forced")
             return t
         }
+        let film = sourceURL.deletingPathExtension().lastPathComponent
         for file in ConversionPlanner.externalSubtitles(for: sourceURL) {
-            var t = SubtitleTrack.fromFile(file.0)
+            var t = SubtitleTrack.fromFile(file.0, baseName: film)
             if t.language == "und", let lang = file.1 {
                 t.language = lang
                 t.title = Languages.name(lang) + (t.isForced ? " (forced)" : "")
@@ -421,7 +422,7 @@ final class ConversionJob: Identifiable {
     func addSubtitleFiles(_ urls: [URL]) {
         for url in urls where SubtitleTrack.fileExtensions.contains(url.pathExtension.lowercased()) {
             guard !subtitles.contains(where: { $0.source == .file(url) }) else { continue }
-            var t = SubtitleTrack.fromFile(url)
+            var t = SubtitleTrack.fromFile(url, baseName: sourceURL.deletingPathExtension().lastPathComponent)
             t.ocr = t.isImageBased
             t.addedByUser = true
             if t.language == "und", !t.isImageBased, let lang = SubtitleFiles.language(of: url) {

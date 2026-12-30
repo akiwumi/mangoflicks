@@ -188,8 +188,13 @@ struct SubtitleSearch: View {
                 }
                 job.addSubtitleFiles([file])
                 if let i = job.subtitles.firstIndex(where: { $0.source == .file(file) }) {
+                    // The saved file has the film's name, so whether it's forced comes from the result.
+                    let title = job.metadata.kind == .tvShow ? job.metadata.showName : job.metadata.title
+                    let forced = SubtitleTrack.saysForced(result.fileName, film: title)
+                        || SubtitleTrack.saysForced(result.release, film: title)
+                    job.subtitles[i].isForced = forced
                     job.subtitles[i].title = Languages.name(job.subtitles[i].language)
-                        + (result.hearingImpaired ? " (SDH)" : "")
+                        + (result.hearingImpaired ? " (SDH)" : "") + (forced ? " (forced)" : "")
                 }
                 added.append(Languages.name(Languages.alpha3(result.language) ?? result.language))
                 message = nil

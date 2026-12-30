@@ -104,18 +104,27 @@ struct SubtitleTrack: Identifiable, Equatable {
         }
     }
 
+    /// "Film.en.forced", "Film [Forced]" and "Film_forced_en", but not a film called "Forced Entry".
+    static func saysForced(_ name: String, film: String?) -> Bool {
+        func words(_ s: String) -> [Substring] { s.lowercased().split { !$0.isLetter && !$0.isNumber } }
+        var rest = words(name)[...]
+        let title = words(film ?? "")
+        if !title.isEmpty, rest.starts(with: title) { rest = rest.dropFirst(title.count) }
+        else if title.contains("forced") { return false }
+        else { rest = rest.dropFirst() }
+        return rest.contains("forced") || (film != nil && words(name) == ["forced"])
+    }
+
     static func fromFile(_ url: URL, baseName: String? = nil) -> SubtitleTrack {
         // "Film.en.srt", "Film.eng.forced.srt", "English.srt"
         let parts = url.deletingPathExtension().lastPathComponent.lowercased().split(separator: ".").map(String.init)
         var lang = "und"
         var forced = false
         for part in parts.dropFirst() {
-            if part == "forced" { forced = true }
             // Only languages that also have a two-letter code: "dts" in a release name is a rare language's code.
             if let code = Languages.alpha3(part), Locale.LanguageCode(code).identifier(.alpha2) != nil { lang = code }
         }
-        // Also "Film [Forced].srt" and "Film_forced_en.srt".
-        if parts.joined(separator: ".").split(whereSeparator: { !$0.isLetter }).last(where: { $0 == "forced" }) != nil { forced = true }
+        forced = saysForced(url.deletingPathExtension().lastPathComponent, film: baseName)
         if lang == "und", let code = Languages.alpha3(parts.first ?? "") { lang = code }
         return SubtitleTrack(source: .file(url), language: lang, title: Languages.name(lang) + (forced ? " (forced)" : ""),
                              include: true, isForced: forced)

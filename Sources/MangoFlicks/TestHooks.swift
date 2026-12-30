@@ -93,6 +93,10 @@ enum TestHooks {
         let d = UserDefaults.standard
         Task { @MainActor in
             store.add(urls: [URL(fileURLWithPath: path)])
+            // -testSubtitles <file>,<file>: added straight away, while the video is still being read.
+            if let subs = d.string(forKey: "testSubtitles"), !subs.isEmpty {
+                store.jobs.first?.addSubtitleFiles(subs.split(separator: ",").map { URL(fileURLWithPath: String($0)) })
+            }
             var job: ConversionJob?
             for _ in 0..<60 {
                 try? await Task.sleep(for: .seconds(1))
@@ -145,7 +149,8 @@ enum TestHooks {
             case .failed(let msg): result = "failed " + msg
             default: result = "timeout"
             }
-            try? result.write(toFile: path + ".result", atomically: true, encoding: .utf8)
+            let subtitles = job.subtitles.map { "\n\($0.sourceLabel) \($0.language) include=\($0.include) forced=\($0.isForced)" }.joined()
+            try? (result + subtitles + "\n" + job.notes.joined(separator: "\n")).write(toFile: path + ".result", atomically: true, encoding: .utf8)
             NSApp.terminate(nil)
         }
     }
