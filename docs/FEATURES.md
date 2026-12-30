@@ -1,6 +1,6 @@
 # MangoFlicks features
 
-Version 0.7.2. Everything below is built into the app, including the tools it needs: nothing else has to be installed.
+Version 0.7.3. Everything below is built into the app, including the tools it needs: nothing else has to be installed.
 
 ## Matching and metadata
 
@@ -32,6 +32,8 @@ Version 0.7.2. Everything below is built into the app, including the tools it ne
 - **Artwork browser** with every poster and landscape variation from TMDb and TheTVDB, filtered by language.
 - Portrait posters or landscape art for films and for TV episodes, set in Settings ▸ Appearance.
 - **Your own artwork:** drop an image onto the artwork well, choose a file, or search the web from the browser.
+- **One poster for many videos.** Select several and drop an image on any of them, or use Set Poster in the select bar,
+  the right-click menu or the Info panel, with an image file or a poster from TMDb or TheTVDB. ⌘Z undoes it for all.
 
 ## Conversion
 
@@ -164,5 +166,5 @@ Version 0.7.2. Everything below is built into the app, including the tools it ne
 
 - **Start** in the toolbar converts everything that's ready. While converting it becomes **Pause** or **Resume**, with **Stop** beside it.
 - **⌘A** selects every film in the grid (text fields keep their own ⌘A).
-- **Select** in the toolbar puts a checkbox on every poster. Click films to pick them, then Look Up, Edit Together (in the details panel), Convert, or Select All and Select None from the bar at the bottom. Esc or Done leaves select mode.
+- **Select** in the toolbar puts a checkbox on every poster. Click films to pick them, then Look Up, Set Poster, Edit Together (in the details panel), Convert, or Select All and Select None from the bar at the bottom. Esc or Done leaves select mode.
 - After converting, each poster and the sidebar's activity box say which step is running (tagging and checking, saving to the folder or drive, adding to the TV app), with a progress bar, the copy speed and time left while saving, and what comes next.

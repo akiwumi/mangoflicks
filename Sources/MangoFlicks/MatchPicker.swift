@@ -21,9 +21,7 @@ struct MatchPicker: View {
     @State private var searchCount = 0
 
     /// Every video the choice applies to: the whole selection when this video is part of it.
-    private var targets: [ConversionJob] {
-        store.selectedIDs.contains(job.id) && store.selectedIDs.count > 1 ? store.selectedJobs : [job]
-    }
+    private var targets: [ConversionJob] { store.targets(for: job) }
 
     private struct SearchKey: Equatable {
         let query: String, year: String, kind: MediaKind, source: MetadataSource

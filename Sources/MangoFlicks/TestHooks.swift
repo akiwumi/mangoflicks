@@ -4,6 +4,8 @@ import AppKit
 /// Launch-argument hooks used only to check the interface in a test copy:
 ///   -snapshotTo <folder>   saves PNGs of the main window and quits
 ///   -testPoster <image>    applies the image as the first video's own poster before the snapshots
+///   -testPosterMany YES    with -testPoster: puts it on all but the last video, then undoes it, and writes
+///                          what each video has at every step to <folder>/posters.txt
 enum TestHooks {
     @MainActor
     static func run(store: QueueStore) {
@@ -56,6 +58,9 @@ enum TestHooks {
                 try? await Task.sleep(for: .seconds(1))
                 snap(dir.appendingPathComponent("3-after-lookup.png"))
             }
+            if d.bool(forKey: "testPosterMany"), let path = d.string(forKey: "testPoster") {
+                await posterMany(path, store: store, dir: dir)
+            }
             if d.bool(forKey: "snapshotGuide") {
                 await snapshotGuide(store: store, dir: dir)
             }
@@ -84,6 +89,39 @@ enum TestHooks {
             }
             NSApp.terminate(nil)
         }
+    }
+
+    @MainActor
+    static func posterMany(_ path: String, store: QueueStore, dir: URL) async {
+        guard let image = NSImage(contentsOfFile: path) else { return }
+        for job in store.jobs { job.metadata.ownArtworkURL = nil }
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        var lines: [String] = []
+        func log(_ step: String) {
+            lines.append(step + ": " + store.orderedJobs.map {
+                "\($0.sourceURL.lastPathComponent)=\($0.metadata.ownArtworkURL?.lastPathComponent ?? "-")/\($0.metadata.genre)"
+            }.joined(separator: " "))
+        }
+        store.selectMode = true
+        store.select(Set(store.orderedJobs.dropLast().map(\.id)))
+        guard let first = store.selectedJobs.first, let last = store.orderedJobs.last else { return }
+        log("before")
+        // Targets of a drop on a selected video, then on one outside the selection.
+        lines.append("targets: \(store.targets(for: first).count) \(store.targets(for: last).count)")
+        undo.beginUndoGrouping()
+        // No file given, so the image is saved once and shared, like one dragged from a browser.
+        store.usePoster(image, file: nil, for: store.targets(for: first), undo: undo)
+        undo.endUndoGrouping()
+        log("applied")
+        try? await Task.sleep(for: .seconds(2))
+        snap(dir.appendingPathComponent("many-applied.png"))
+        first.metadata.genre = "Edited"
+        undo.undo()
+        log("undone")
+        try? await Task.sleep(for: .seconds(1))
+        snap(dir.appendingPathComponent("many-undone.png"))
+        try? lines.joined(separator: "\n").write(to: dir.appendingPathComponent("posters.txt"), atomically: true, encoding: .utf8)
     }
 
     /// -testConvert <video> [-testTV YES] [-testPoster <image>]: adds the video, tags it with sample

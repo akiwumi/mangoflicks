@@ -633,6 +633,7 @@ extension ConversionJob {
 /// The bar under the grid in select mode: what's picked, and what to do with it.
 struct SelectionBar: View {
     @Environment(QueueStore.self) private var store
+    @Environment(\.undoManager) private var undo
     @AppStorage("showInspector") private var showInspector = true
 
     private var picked: [ConversionJob] { store.orderedJobs.filter { store.selectedIDs.contains($0.id) } }
@@ -651,6 +652,12 @@ struct SelectionBar: View {
                 }
                 .disabled(count == 0).fixedSize()
                 .help("Look up details for the selected films")
+                Menu("Set Poster") {
+                    Button("Choose Image…") { store.choosePoster(for: picked, undo: undo) }
+                    Button("Find Posters…") { store.browsePosters(for: picked) }
+                }
+                .disabled(count == 0).fixedSize()
+                .help("Put one poster on all the selected films. You can also drop an image on any of them.")
                 Button("Edit Together") { showInspector = true }
                     .disabled(count == 0).fixedSize()
                     .help("Open the details panel to change the selected films together: preset, destination, kind, genre and more")

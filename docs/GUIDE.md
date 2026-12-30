@@ -1,6 +1,6 @@
 # MangoFlicks guide
 
-Version 0.7.2. How to install MangoFlicks and use it, step by step.
+Version 0.7.3. How to install MangoFlicks and use it, step by step.
 
 **Contents:** [Install MangoFlicks](#install-mangoflicks) · [If your Mac won't open it](#if-your-mac-won-t-open-it) · [The window](#the-window) · [Add your films](#add-your-films) · [Check the details](#check-the-details) · [Where it goes and what it's called](#where-it-goes-and-what-it-s-called) · [Sound, subtitles and chapters](#sound-subtitles-and-chapters) · [Work on many films at once](#work-on-many-films-at-once) · [Convert](#convert) · [Settings worth knowing](#settings-worth-knowing) · [How MangoFlicks compares](#how-mangoflicks-compares) · [Credits](#credits)
 
@@ -67,7 +67,7 @@ Tracks lists every audio track and subtitle. Untick the ones you don't want, set
 
 <p align="center"><img src="guide/5-select.png" alt="Select mode: tick the films you want, then act on all of them from the bar at the bottom." width="900"><br><sub>Select mode: tick the films you want, then act on all of them from the bar at the bottom.</sub></p>
 
-Click Select in the toolbar and a circle appears on every poster. Click the films you want, or press ⌘A to take all of them, then use the bar at the bottom: Look Up fetches their details, Edit Together opens the details column so one change (a preset, a folder, a genre, a kind) applies to all of them, and Convert sends just those films. Click Done or press Esc to finish. ⌘-click and ⇧-click work without Select mode too.
+Click Select in the toolbar and a circle appears on every poster. Click the films you want, or press ⌘A to take all of them, then use the bar at the bottom: Look Up fetches their details, Set Poster puts one poster on all of them, Edit Together opens the details column so one change (a preset, a folder, a genre, a kind) applies to all of them, and Convert sends just those films. Click Done or press Esc to finish. ⌘-click and ⇧-click work without Select mode too. To give several clips the same poster, you can also drop a picture on any one of the selected clips, or right-click it and choose Poster for All. ⌘Z puts the old posters back.
 
 ## Convert
 

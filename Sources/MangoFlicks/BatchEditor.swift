@@ -161,14 +161,16 @@ struct BatchMetadataInspector: View {
 
     var body: some View {
         let batch = batch
-        GlassSection("Artwork") {
+        GlassSection("Poster") {
             Group {
-                if let url = batch.value(\.metadata.posterURL) {
+                if let shared = batch.value(\.metadata.posterURL), let url = shared {
                     ArtworkView(url: url, kind: jobs[0].metadata.kind)
                 } else {
                     VStack(spacing: 8) {
                         Image(systemName: "photo.stack").font(.largeTitle).foregroundStyle(.secondary)
-                        Text("Mixed artwork. Drop an image here to use it for all \(jobs.count).")
+                        Text(batch.isMixed(\.metadata.posterURL)
+                             ? "Different posters. Drop an image here to use it for all \(jobs.count)."
+                             : "No posters yet. Drop an image here to use it for all \(jobs.count).")
                             .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -182,12 +184,16 @@ struct BatchMetadataInspector: View {
                         .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [8, 5]))
                 }
             }
-            .onDrop(of: [.fileURL, .image], isTargeted: $targeted) { providers in dropArtwork(providers) }
+            .onDrop(of: [.fileURL, .image], isTargeted: $targeted) { providers in
+                PosterDrop.load(providers) { image, file in store.usePoster(image, file: file, for: jobs, undo: undo) }
+            }
             HStack {
-                Button("Choose File…") { chooseArtwork() }
+                Button("Choose Image…") { store.choosePoster(for: jobs, undo: undo) }
+                Button("Find Posters…") { store.browsePosters(for: jobs) }
+                    .help("Pick one poster from TMDb or TheTVDB for all \(jobs.count)")
                 Spacer()
                 Button { batch.set(\.metadata.artworkURL, nil); batch.set(\.metadata.ownArtworkURL, nil) } label: { Image(systemName: "trash") }
-                    .help("Remove the artwork from all \(jobs.count)")
+                    .help("Remove the poster from all \(jobs.count)")
             }
             .controlSize(.small)
             .glassButton()
@@ -261,46 +267,20 @@ struct BatchMetadataInspector: View {
             }
         }
     }
-
-    private func useImage(_ image: NSImage, file: URL?) {
-        for job in jobs {
-            let old = job.metadata
-            ArtworkStore.use(image: image, file: file, for: job)
-            batch.register(job, old)
-        }
-    }
-
-    private func dropArtwork(_ providers: [NSItemProvider]) -> Bool {
-        guard let provider = providers.first else { return false }
-        if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                guard let url, let image = NSImage(contentsOf: url) else { return }
-                Task { @MainActor in useImage(image, file: url) }
-            }
-            return true
-        }
-        _ = provider.loadObject(ofClass: NSImage.self) { object, _ in
-            guard let image = object as? NSImage else { return }
-            Task { @MainActor in useImage(image, file: nil) }
-        }
-        return true
-    }
-
-    private func chooseArtwork() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
-        panel.message = "Choose an image to use as the artwork for all \(jobs.count) videos"
-        if panel.runModal() == .OK, let url = panel.url, let image = NSImage(contentsOf: url) { useImage(image, file: url) }
-    }
 }
 
 extension Batch {
-    /// Registers undo for a metadata change made by other code (artwork).
-    func register(_ job: ConversionJob, _ old: VideoMetadata) {
-        guard let undo else { return }
-        let restore = UndoBox(job: job, kp: \ConversionJob.metadata, old: old)
-        undo.registerUndo(withTarget: job) { _ in MainActor.assumeIsolated { restore.apply() } }
-        undo.setActionName("Edit \(jobs.count) Videos")
+    /// Runs a change made by other code to the posters, and registers undo for the poster alone, so ⌘Z keeps
+    /// any other edits made since.
+    func changePoster(_ change: () -> Void) {
+        let old = jobs.map { ($0, $0.metadata) }
+        change()
+        for (job, m) in old {
+            register(job, \.metadata.artworkURL, m.artworkURL)
+            register(job, \.metadata.ownArtworkURL, m.ownArtworkURL)
+            register(job, \.metadata.backdropURL, m.backdropURL)
+        }
+        undo?.setActionName(jobs.count > 1 ? "Set Poster of \(jobs.count) Videos" : "Set Poster")
     }
 }
 

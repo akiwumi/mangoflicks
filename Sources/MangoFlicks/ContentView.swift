@@ -37,6 +37,7 @@ enum InspectorTab: String, CaseIterable, Identifiable {
 
 struct ContentView: View {
     @Environment(QueueStore.self) private var store
+    @Environment(\.undoManager) private var undo
     @AppStorage(AppSettings.Key.appearance) private var appearance = AppAppearance.system.rawValue
     @AppStorage("flatSection") private var sectionRaw = FlatSection.toConvert.rawValue
     @AppStorage("showInspector") private var showInspector = true
@@ -158,7 +159,7 @@ struct ContentView: View {
             }
         }
         .sheet(item: $store.artworkBrowserJob) { job in
-            ArtworkBrowser(job: job).environment(store)
+            ArtworkBrowser(job: job, undo: undo).environment(store)
         }
         .sheet(item: $store.subtitleSearchJob) { job in
             SubtitleSearch(job: job).environment(store)
@@ -772,6 +773,7 @@ struct MissingToolsBanner: View {
 
 struct JobContextMenu: View {
     @Environment(QueueStore.self) private var store
+    @Environment(\.undoManager) private var undo
     let job: ConversionJob
 
     var body: some View {
@@ -797,7 +799,16 @@ struct JobContextMenu: View {
             Divider()
         }
         VideoDetailsCommands(job: job)
-        Button("Browse Artwork…") { store.artworkBrowserJob = job }
+        let posterTargets = store.targets(for: job)
+        if posterTargets.count > 1 {
+            Menu("Poster for All \(posterTargets.count)") {
+                Button("Choose Image…") { store.choosePoster(for: posterTargets, undo: undo) }
+                Button("Find Posters…") { store.browsePosters(for: posterTargets) }
+            }
+        } else {
+            Button("Choose Poster Image…") { store.choosePoster(for: posterTargets, undo: undo) }
+            Button("Browse Artwork…") { store.artworkBrowserJob = job }
+        }
         Button("Search Subtitles…") { store.subtitleSearchJob = job }
         Button("Create Subtitles with AI…") { store.aiSubtitlesJob = job }
         Button("Study Subtitles…") { store.studySubtitlesJob = job }
