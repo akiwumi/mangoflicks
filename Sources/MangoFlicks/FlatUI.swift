@@ -329,6 +329,32 @@ struct EmptySection: View {
     }
 }
 
+// MARK: - Originals
+
+/// The switch at the bottom of the sidebar: every original goes to the Trash as soon as its video is done.
+struct TrashOriginalsToggle: View {
+    @Environment(QueueStore.self) private var store
+    @AppStorage(AppSettings.Key.afterConversion) private var afterConversion = AfterConversion.keep.rawValue
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { afterConversion == AfterConversion.trash.rawValue },
+                             set: { store.setAfterConversion($0 ? .trash : .keep) })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Trash originals when done").font(.system(size: 12, weight: .semibold))
+                Text("Each file, once its new version is checked")
+                    .font(.system(size: 11)).foregroundStyle(Theme.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.mini)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .help("Applies to every video in the list and to new ones. MangoFlicks never empties the Trash, so you can put originals back.")
+    }
+}
+
 // MARK: - Activity
 
 /// The small box at the bottom of the sidebar: what's converting now and how many are waiting.

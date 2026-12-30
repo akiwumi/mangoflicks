@@ -135,6 +135,8 @@ enum TestHooks {
             if let subs = d.string(forKey: "testSubtitles"), !subs.isEmpty {
                 store.jobs.first?.addSubtitleFiles(subs.split(separator: ",").map { URL(fileURLWithPath: String($0)) })
             }
+            // -testTrashOriginals YES: switched on after the video was added, like the switch in the sidebar.
+            if d.bool(forKey: "testTrashOriginals") { store.setAfterConversion(.trash) }
             var job: ConversionJob?
             for _ in 0..<60 {
                 try? await Task.sleep(for: .seconds(1))

@@ -72,17 +72,22 @@ struct ContentView: View {
     var body: some View {
         @Bindable var store = store
         NavigationSplitView {
-            List(selection: sectionBinding) {
-                Section("Library") {
-                    ForEach(FlatSection.library) { row($0) }
+            VStack(spacing: 0) {
+                List(selection: sectionBinding) {
+                    Section("Library") {
+                        ForEach(FlatSection.library) { row($0) }
+                    }
+                    Section("Queue") {
+                        ForEach(FlatSection.queue) { row($0) }
+                    }
                 }
-                Section("Queue") {
-                    ForEach(FlatSection.queue) { row($0) }
-                }
+                .listStyle(.sidebar)
+                ActivityBox()
+                TrashOriginalsToggle()
             }
-            .listStyle(.sidebar)
+            // Without a zero minimum, the wrapping texts below the list push the whole window's content up.
+            .frame(minHeight: 0, maxHeight: .infinity)
             .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 280)
-            .safeAreaInset(edge: .bottom) { ActivityBox() }
         } detail: {
             VStack(spacing: 0) {
                 PosterGrid(section: section, search: search)

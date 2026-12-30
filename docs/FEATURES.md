@@ -1,6 +1,6 @@
 # MangoFlicks features
 
-Version 0.7.3. Everything below is built into the app, including the tools it needs: nothing else has to be installed.
+Version 0.7.4. Everything below is built into the app, including the tools it needs: nothing else has to be installed.
 
 ## Matching and metadata
 
@@ -95,8 +95,10 @@ Version 0.7.3. Everything below is built into the app, including the tools it ne
 - **This Mac:** each finished file is added to the TV app automatically, with a fallback to the "Automatically Add to
   TV" folder if AppleScript is blocked.
 - **Another Mac:** the file is copied into that Mac's shared "Automatically Add to TV" folder.
-- **Originals to the Trash** (optional, globally or per video). Only after the new file has been verified and, if
-  importing is on, added to the TV app. MangoFlicks never deletes an original outright and never empties the Trash.
+- **Originals to the Trash** (optional). One switch at the bottom of the sidebar covers every video in the list and new
+  ones, and each video can be changed on its own. Each original goes as soon as its own video is done, only after the new file has been verified and, if
+  importing is on, added to the TV app. MangoFlicks never deletes an original outright and never empties the Trash. If the new file may be missing
+  part of the video, the original is kept and the video says so.
 
 ## Network drives
 
