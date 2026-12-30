@@ -73,6 +73,14 @@ enum ConversionPlanner {
     /// Goes into the file as a text track that can be turned on and off.
     static func isSoftTrack(_ t: SubtitleTrack) -> Bool { t.include && !t.burnIn && !t.isImageBased }
 
+    /// The text tracks in the order they're written, which is the order of the player's menu: your
+    /// default, then the ones you added, then those that came with the film, and forced ones last.
+    static func softTracks(_ all: [SubtitleTrack]) -> [SubtitleTrack] {
+        func rank(_ t: SubtitleTrack) -> Int { t.isDefault ? 0 : t.isForced ? 3 : t.addedByUser ? 1 : 2 }
+        return all.filter(isSoftTrack).enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+
     static func plan(_ job: Job, settings: ConversionSettings, output: URL) -> ConversionPlan {
         let probe = job.probe
         var inputs: [String] = ["-hide_banner", "-y", "-nostdin", "-loglevel", "error",
@@ -84,7 +92,7 @@ enum ConversionPlanner {
         let profile = settings.profile
 
         // Extra inputs first: subtitle files, then the burn-in image track, chapters, artwork.
-        let softSubs = job.subtitles.filter(isSoftTrack)
+        let softSubs = softTracks(job.subtitles)
         var subInputs: [UUID: Int] = [:]
         for sub in softSubs {
             if case .file(let url) = sub.source {

@@ -713,7 +713,8 @@ final class QueueStore {
                     job.notes.append("No text was found in the \(name) picture subtitles, so they were left out.")
                 } else {
                     subtitles[i] = SubtitleTrack(source: .file(result.file), language: track.language, title: track.title,
-                                                 include: true, isDefault: track.isDefault, isForced: track.isForced)
+                                                 include: true, isDefault: track.isDefault, isForced: track.isForced,
+                                                 addedByUser: track.addedByUser)
                     job.notes.append("\(name) picture subtitles were read into text (\(result.cueCount) lines).")
                 }
             }
@@ -758,13 +759,18 @@ final class QueueStore {
             updateDock()
             let metadata = job.metadata
             await Task.detached { MetadataPostProcessor.writeCastAndCrew(metadata, to: work) }.value
+            // Without this, Apple's players pick the empty "forced" side of the subtitles and show nothing.
+            let wanted = ConversionPlanner.softTracks(subtitles)
+            if !wanted.isEmpty {
+                let flagged = try await Task.detached { try SubtitleFlags.apply(to: work, forced: wanted.map(\.isForced)) }.value
+                if flagged < wanted.count { throw SubtitleFileError.lost("\(flagged) of \(wanted.count) tracks") }
+            }
             let check = try await ProbeResult.probe(work)
             let tolerance = max(3, probe.duration * 0.02)
             if probe.duration > 0, abs(check.duration - probe.duration) > tolerance {
                 throw FFmpegError.failed("The converted file is shorter than the original (\(Int(check.duration))s of \(Int(probe.duration))s). The original was left untouched.")
             }
             // The same for the subtitles: every track is there, with its lines in it.
-            let wanted = subtitles.filter(ConversionPlanner.isSoftTrack)
             let written = check.subtitles
             if written.count < wanted.count {
                 throw SubtitleFileError.lost("\(written.count) of \(wanted.count) tracks")

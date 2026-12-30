@@ -114,8 +114,10 @@ struct SubtitleTrack: Identifiable, Equatable {
             // Only languages that also have a two-letter code: "dts" in a release name is a rare language's code.
             if let code = Languages.alpha3(part), Locale.LanguageCode(code).identifier(.alpha2) != nil { lang = code }
         }
+        // Also "Film [Forced].srt" and "Film_forced_en.srt".
+        if parts.joined(separator: ".").split(whereSeparator: { !$0.isLetter }).last(where: { $0 == "forced" }) != nil { forced = true }
         if lang == "und", let code = Languages.alpha3(parts.first ?? "") { lang = code }
-        return SubtitleTrack(source: .file(url), language: lang, title: Languages.name(lang),
+        return SubtitleTrack(source: .file(url), language: lang, title: Languages.name(lang) + (forced ? " (forced)" : ""),
                              include: true, isForced: forced)
     }
 }

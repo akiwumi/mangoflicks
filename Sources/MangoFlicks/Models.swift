@@ -393,14 +393,14 @@ final class ConversionJob: Identifiable {
             // Picture subtitles (PGS, VobSub, DVB) are read into text with OCR by default.
             t.include = profile.keepSubtitles && (!t.isImageBased || t.canOCR)
             t.ocr = t.isImageBased && t.canOCR
-            t.isForced = (s.disposition?["forced"] ?? 0) == 1
+            t.isForced = (s.disposition?["forced"] ?? 0) == 1 || (s.title ?? "").lowercased().contains("forced")
             return t
         }
         for file in ConversionPlanner.externalSubtitles(for: sourceURL) {
             var t = SubtitleTrack.fromFile(file.0)
             if t.language == "und", let lang = file.1 {
                 t.language = lang
-                t.title = Languages.name(lang)
+                t.title = Languages.name(lang) + (t.isForced ? " (forced)" : "")
             }
             t.include = profile.keepSubtitles
             t.ocr = t.isImageBased
@@ -426,7 +426,7 @@ final class ConversionJob: Identifiable {
             t.addedByUser = true
             if t.language == "und", !t.isImageBased, let lang = SubtitleFiles.language(of: url) {
                 t.language = lang
-                t.title = Languages.name(lang)
+                t.title = Languages.name(lang) + (t.isForced ? " (forced)" : "")
             }
             subtitles.append(t)
             if status.isActive {
