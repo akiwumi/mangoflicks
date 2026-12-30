@@ -50,7 +50,7 @@ SECTIONS = [
  ]),
  ("Work on many films at once", [
   ("img", "guide/5-select.png", "Select mode: tick the films you want, then act on all of them from the bar at the bottom."),
-  "Click Select in the toolbar and a circle appears on every poster. Click the films you want, or press ⌘A to take all of them, then use the bar at the bottom: Look Up fetches their details, Edit Together opens the details column so one change (a preset, a folder, a genre, a kind) applies to all of them, and Convert sends just those films. Click Done or press Esc to finish. ⌘-click and ⇧-click work without Select mode too.",
+  "Click Select in the toolbar and a circle appears on every poster. Click the films you want, or press ⌘A to take all of them, then use the bar at the bottom: Look Up fetches their details, Set Poster puts one poster on all of them, Edit Together opens the details column so one change (a preset, a folder, a genre, a kind) applies to all of them, and Convert sends just those films. Click Done or press Esc to finish. ⌘-click and ⇧-click work without Select mode too. To give several clips the same poster, you can also drop a picture on any one of the selected clips, or right-click it and choose Poster for All. ⌘Z puts the old posters back.",
  ]),
  ("Convert", [
   ("img", "guide/6-progress.png", "Converting: each poster says which step it's on, with a progress bar and what comes next."),
