@@ -100,6 +100,7 @@ struct SubDLClient {
             throw SubDLError.failed("download failed")
         }
         if data.starts(with: [0x50, 0x4B]) { throw SubDLError.failed("this result is a ZIP archive; choose another") }
+        try SubtitleFiles.check(data, name: result.fileName)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let lang = result.language.isEmpty ? "und" : result.language
         let ext = ["srt", "ass", "ssa", "vtt"].contains(result.format) ? result.format : "srt"

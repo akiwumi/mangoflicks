@@ -150,7 +150,10 @@ struct OpenSubtitlesClient {
         let data = try await request("/download", body: ["file_id": fileID, "sub_format": "srt"], token: auth)
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let link = (json["link"] as? String).flatMap(URL.init(string:)) else { throw OpenSubtitlesError.noLink }
-        let (file, _) = try await URLSession.shared.data(from: link)
+        let (file, response) = try await URLSession.shared.data(from: link)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else { throw OpenSubtitlesError.http(code, "The subtitle download failed (HTTP \(code)).") }
+        try SubtitleFiles.check(file, name: result.fileName)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let lang = result.language.isEmpty ? "und" : result.language
         var url = folder.appendingPathComponent("\(baseName).\(lang).srt")

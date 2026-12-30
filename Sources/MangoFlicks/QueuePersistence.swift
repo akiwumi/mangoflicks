@@ -21,6 +21,7 @@ struct PersistedSubtitle: Codable {
     var isForced: Bool
     var burnIn: Bool
     var ocr: Bool
+    var addedByUser: Bool?
 
     init(_ t: SubtitleTrack) {
         switch t.source {
@@ -29,16 +30,19 @@ struct PersistedSubtitle: Codable {
         }
         language = t.language; title = t.title; include = t.include
         isDefault = t.isDefault; isForced = t.isForced; burnIn = t.burnIn; ocr = t.ocr
+        addedByUser = t.addedByUser
     }
 
+    /// A file that has gone missing is kept: converting then says so instead of leaving it out quietly.
     var track: SubtitleTrack? {
         let source: SubtitleTrack.Source
         if let i = embeddedIndex { source = .embedded(streamIndex: i, codec: embeddedCodec ?? "unknown") }
-        else if let p = filePath, FileManager.default.fileExists(atPath: p) { source = .file(URL(fileURLWithPath: p)) }
+        else if let p = filePath { source = .file(URL(fileURLWithPath: p)) }
         else { return nil }
         var t = SubtitleTrack(source: source, language: language, title: title, include: include,
                               isDefault: isDefault, isForced: isForced, burnIn: burnIn)
         t.ocr = ocr
+        t.addedByUser = addedByUser ?? false
         return t
     }
 }

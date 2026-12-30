@@ -331,13 +331,16 @@ enum RulesEngine {
                 for i in job.audio.indices where job.audio[i].channels > 2 && job.audio.count > 1 { job.audio[i].include = false }
                 if !job.audio.contains(where: \.include), !job.audio.isEmpty { job.audio[0].include = true }
             case .removeSubtitles:
-                for i in job.subtitles.indices { job.subtitles[i].include = false }
+                // Rules are for what comes with the film, not for subtitles you added yourself.
+                for i in job.subtitles.indices where !job.subtitles[i].addedByUser { job.subtitles[i].include = false }
             case .keepOnlyLanguage:
                 let code = Languages.alpha3(v.trimmingCharacters(in: .whitespaces).lowercased()) ?? v.lowercased()
                 if job.audio.contains(where: { $0.language == code }) {
                     for i in job.audio.indices { job.audio[i].include = job.audio[i].language == code }
                 }
-                for i in job.subtitles.indices { job.subtitles[i].include = job.subtitles[i].language == code }
+                for i in job.subtitles.indices where !job.subtitles[i].addedByUser {
+                    job.subtitles[i].include = job.subtitles[i].language == code
+                }
             case .useDescriptionAsTagline:
                 let first = job.metadata.overview.split(separator: ".").first.map { String($0) + "." } ?? ""
                 if job.metadata[extra: .tagline].isEmpty { job.metadata[extra: .tagline] = first }

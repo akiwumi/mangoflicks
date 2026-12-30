@@ -70,6 +70,7 @@ struct ProbeResult: Codable {
         var colorSpace: String?
         var fieldOrder: String?
         var sideDataList: [SideData]?
+        var nbFrames: String?
 
         enum CodingKeys: String, CodingKey {
             case index, width, height, channels, tags, disposition
@@ -81,6 +82,7 @@ struct ProbeResult: Codable {
             case colorSpace = "color_space"
             case fieldOrder = "field_order"
             case sideDataList = "side_data_list"
+            case nbFrames = "nb_frames"
         }
 
         var codec: String { codecName ?? "unknown" }

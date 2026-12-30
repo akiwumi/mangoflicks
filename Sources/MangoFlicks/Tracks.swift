@@ -68,6 +68,8 @@ struct SubtitleTrack: Identifiable, Equatable {
     var burnIn = false
     /// Picture subtitles only: read them into a text track with OCR during the job.
     var ocr = false
+    /// You added this track yourself (file, download, AI or study), rather than it coming with the film.
+    var addedByUser = false
 
     static let textCodecs: Set<String> = ["subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text"]
     static let textExtensions: Set<String> = ["srt", "ass", "ssa", "vtt"]
@@ -109,7 +111,8 @@ struct SubtitleTrack: Identifiable, Equatable {
         var forced = false
         for part in parts.dropFirst() {
             if part == "forced" { forced = true }
-            if let code = Languages.alpha3(part) { lang = code }
+            // Only languages that also have a two-letter code: "dts" in a release name is a rare language's code.
+            if let code = Languages.alpha3(part), Locale.LanguageCode(code).identifier(.alpha2) != nil { lang = code }
         }
         if lang == "und", let code = Languages.alpha3(parts.first ?? "") { lang = code }
         return SubtitleTrack(source: .file(url), language: lang, title: Languages.name(lang),

@@ -70,6 +70,9 @@ enum ConversionPlanner {
                     settings: settings, output: output)
     }
 
+    /// Goes into the file as a text track that can be turned on and off.
+    static func isSoftTrack(_ t: SubtitleTrack) -> Bool { t.include && !t.burnIn && !t.isImageBased }
+
     static func plan(_ job: Job, settings: ConversionSettings, output: URL) -> ConversionPlan {
         let probe = job.probe
         var inputs: [String] = ["-hide_banner", "-y", "-nostdin", "-loglevel", "error",
@@ -81,7 +84,7 @@ enum ConversionPlanner {
         let profile = settings.profile
 
         // Extra inputs first: subtitle files, then the burn-in image track, chapters, artwork.
-        let softSubs = job.subtitles.filter { $0.include && !$0.burnIn && !$0.isImageBased }
+        let softSubs = job.subtitles.filter(isSoftTrack)
         var subInputs: [UUID: Int] = [:]
         for sub in softSubs {
             if case .file(let url) = sub.source {
@@ -291,7 +294,9 @@ enum ConversionPlanner {
             case .embedded(let index, _): outputs += ["-map", "0:\(index)"]
             case .file: outputs += ["-map", "\(subInputs[sub.id] ?? 0):0"]
             }
-            outputs += ["-c:s:\(si)", "mov_text"]
+            // Milliseconds: with ffmpeg's own microseconds, a gap of over 35 minutes between two
+            // lines (common in forced tracks) overflows and every later line shows at the wrong time.
+            outputs += ["-c:s:\(si)", "mov_text", "-time_base:s:\(si)", "1:1000"]
             if sub.language != "und" { outputs += ["-metadata:s:s:\(si)", "language=\(sub.language)"] }
             if !sub.title.isEmpty { outputs += ["-metadata:s:s:\(si)", "handler_name=\(sub.title)"] }
             var disposition: [String] = []

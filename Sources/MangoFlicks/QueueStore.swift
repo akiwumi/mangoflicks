@@ -670,7 +670,9 @@ final class QueueStore {
                 var args = ["-hide_banner", "-y", "-nostdin", "-loglevel", "error"]
                 switch burn.source {
                 case .embedded(let index, _): args += ["-i", job.sourceURL.path, "-map", "0:\(index)"]
-                case .file(let url): args += ["-sub_charenc", "UTF-8", "-i", url.path]
+                case .file(let url):
+                    let clean = try SubtitleFiles.prepare(url, into: scratch, name: "burn-source", styled: true, duration: probe.duration)
+                    args += ["-sub_charenc", "UTF-8", "-i", clean.file.path]
                 }
                 args += ["-c:s", "ass", ass.path]
                 try await ProcessRunner(timeLimit: 600).run(ffmpeg, args)
@@ -715,6 +717,20 @@ final class QueueStore {
                     job.notes.append("\(name) picture subtitles were read into text (\(result.cueCount) lines).")
                 }
             }
+            // Every subtitle file is rewritten as clean UTF-8, so none of its lines can get lost.
+            var cueCounts: [UUID: Int] = [:]
+            for track in subtitles where track.include && !track.burnIn && !track.isImageBased {
+                guard case .file(let url) = track.source, let i = subtitles.firstIndex(where: { $0.id == track.id }) else { continue }
+                do {
+                    let clean = try SubtitleFiles.prepare(url, into: scratch, name: "subtitles-\(i)", styled: false, duration: probe.duration)
+                    subtitles[i].source = .file(clean.file)
+                    cueCounts[track.id] = clean.cueCount
+                } catch where !track.addedByUser {
+                    // Found next to the film rather than chosen by you: no reason to stop for it.
+                    subtitles[i].include = false
+                    job.notes.append("Subtitles: \(url.lastPathComponent) was left out. \(error.localizedDescription)")
+                }
+            }
             job.status = .converting(0)
             updateDock()
 
@@ -746,6 +762,22 @@ final class QueueStore {
             let tolerance = max(3, probe.duration * 0.02)
             if probe.duration > 0, abs(check.duration - probe.duration) > tolerance {
                 throw FFmpegError.failed("The converted file is shorter than the original (\(Int(check.duration))s of \(Int(probe.duration))s). The original was left untouched.")
+            }
+            // The same for the subtitles: every track is there, with its lines in it.
+            let wanted = subtitles.filter(ConversionPlanner.isSoftTrack)
+            let written = check.subtitles
+            if written.count < wanted.count {
+                throw SubtitleFileError.lost("\(written.count) of \(wanted.count) tracks")
+            }
+            for (track, stream) in zip(wanted, written) {
+                let samples = Int(stream.nbFrames ?? "") ?? 0
+                if let cues = cueCounts[track.id], samples < cues {
+                    throw SubtitleFileError.lost("\(Languages.name(track.language)): \(samples) of \(cues) lines")
+                }
+                if samples == 0 { job.notes.append("The \(Languages.name(track.language)) subtitle track in the original is empty.") }
+            }
+            if runner.standardErrorText.contains("Error decoding subtitles") {
+                job.notes.append("Some subtitle lines inside the original couldn't be read and were skipped.")
             }
             // Read the tags back to make sure the metadata really went in.
             let missing = MetadataPostProcessor.missingTags(in: check, expected: metadata)

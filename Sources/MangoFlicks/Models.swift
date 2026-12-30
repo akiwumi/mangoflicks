@@ -406,7 +406,12 @@ final class ConversionJob: Identifiable {
             t.ocr = t.isImageBased
             subs.append(t)
         }
-        subtitles = subs
+        // Subtitles you added while the file was still being read stay, with the choices you made.
+        let mine = subtitles.filter { t in
+            guard case .file = t.source else { return false }
+            return t.addedByUser
+        }
+        subtitles = subs.filter { s in !mine.contains { $0.source == s.source } } + mine
         chapters = (probe.chapters ?? []).enumerated().map { n, c in
             ChapterMark(start: Double(c.startTime ?? "") ?? 0,
                         title: c.tags?["title"] ?? "Chapter \(n + 1)")
@@ -418,7 +423,15 @@ final class ConversionJob: Identifiable {
             guard !subtitles.contains(where: { $0.source == .file(url) }) else { continue }
             var t = SubtitleTrack.fromFile(url)
             t.ocr = t.isImageBased
+            t.addedByUser = true
+            if t.language == "und", !t.isImageBased, let lang = SubtitleFiles.language(of: url) {
+                t.language = lang
+                t.title = Languages.name(lang)
+            }
             subtitles.append(t)
+            if status.isActive {
+                notes.append("“\(url.lastPathComponent)” was added after converting had started, so it isn't in this copy. Choose Convert Again when it's done.")
+            }
         }
     }
 }
