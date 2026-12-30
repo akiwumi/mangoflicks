@@ -182,6 +182,7 @@ private struct WatchFolderSettings: View {
 }
 
 private struct GeneralSettings: View {
+    @Environment(QueueStore.self) private var store
     @AppStorage(AppSettings.Key.outputFolder) private var outputFolder = AppSettings.defaultOutputFolder
     @AppStorage(AppSettings.Key.afterConversion) private var afterConversion = AfterConversion.keep.rawValue
     @AppStorage(AppSettings.Key.encodeLocallyForNetwork) private var encodeLocally = true
@@ -196,11 +197,13 @@ private struct GeneralSettings: View {
             }
 
             Section("After a successful conversion") {
-                Picker("Original file", selection: $afterConversion) {
+                Picker("Original file", selection: Binding(
+                    get: { afterConversion },
+                    set: { store.setAfterConversion(AfterConversion(rawValue: $0) ?? .keep) })) {
                     ForEach(AfterConversion.allCases) { Text($0.label).tag($0.rawValue) }
                 }
                 .pickerStyle(.radioGroup)
-                Text("The original, and any subtitle files beside it, only goes to the Trash after the new file has been checked to be complete and, if adding to the TV app is on, added. MangoFlicks never empties the Trash, so you can put originals back. You can change this for one video in its Output drawer.")
+                Text("The original, and any subtitle files beside it, only goes to the Trash after the new file has been checked to be complete and, if adding to the TV app is on, added. MangoFlicks never empties the Trash, so you can put originals back. This applies to every video in the list and to new ones, and is also at the bottom of the sidebar. You can change it for one video in its Output panel.")
                     .font(.caption).foregroundStyle(.secondary)
                 Text("Network drives often have no Trash. Originals there are kept, and the video says so.")
                     .font(.caption).foregroundStyle(.secondary)

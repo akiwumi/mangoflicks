@@ -82,7 +82,12 @@ struct ContentView: View {
             }
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 280)
-            .safeAreaInset(edge: .bottom) { ActivityBox() }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 0) {
+                    ActivityBox()
+                    TrashOriginalsToggle()
+                }
+            }
         } detail: {
             VStack(spacing: 0) {
                 PosterGrid(section: section, search: search)

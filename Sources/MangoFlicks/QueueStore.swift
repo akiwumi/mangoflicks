@@ -873,6 +873,14 @@ final class QueueStore {
         DockProgress.set(total / Double(active.count), paused: isPaused)
     }
 
+    /// Keep originals or move them to the Trash: remembered for new videos, and applied to every video
+    /// already in the list, including the one converting now. One video can still be changed afterwards.
+    func setAfterConversion(_ choice: AfterConversion) {
+        UserDefaults.standard.set(choice.rawValue, forKey: AppSettings.Key.afterConversion)
+        for job in jobs { job.trashOriginal = choice == .trash }
+        scheduleSave()
+    }
+
     /// Moves the original (and the subtitle files beside it) to the Trash, if this video asks for it.
     /// Only after the new file was checked complete and, when TV import is on, added. Originals are
     /// never deleted outright, and the Trash is never emptied, so they can be put back.
