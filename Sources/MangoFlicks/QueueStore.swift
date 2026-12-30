@@ -770,6 +770,9 @@ final class QueueStore {
             if probe.duration > 0, abs(check.duration - probe.duration) > tolerance {
                 throw FFmpegError.failed("The converted file is shorter than the original (\(Int(check.duration))s of \(Int(probe.duration))s). The original was left untouched.")
             }
+            // Stricter before an original may go to the Trash: a file cut short can still pass the check above.
+            let expected = probe.pictureSeconds
+            let complete = expected > 0 && expected - check.pictureSeconds <= min(2, max(0.5, expected * 0.1))
             // The same for the subtitles: every track is there, with its lines in it.
             let written = check.subtitles
             if written.count < wanted.count {
@@ -835,7 +838,7 @@ final class QueueStore {
                 }
             }
 
-            removeOriginalIfWanted(job, delivered: delivered)
+            removeOriginalIfWanted(job, delivered: delivered, complete: complete)
             MetadataPostProcessor.applyFinderTags(job.metadata, to: output)
             job.status = .done(output)
             Notifier.jobFinished(job, output: output)
@@ -884,10 +887,14 @@ final class QueueStore {
     /// Moves the original (and the subtitle files beside it) to the Trash, if this video asks for it.
     /// Only after the new file was checked complete and, when TV import is on, added. Originals are
     /// never deleted outright, and the Trash is never emptied, so they can be put back.
-    private func removeOriginalIfWanted(_ job: ConversionJob, delivered: Bool) {
+    private func removeOriginalIfWanted(_ job: ConversionJob, delivered: Bool, complete: Bool) {
         guard job.trashOriginal else { return }
         guard delivered else {
             job.notes.append("Original kept because adding to the TV app didn't work.")
+            return
+        }
+        guard complete else {
+            job.notes.append("Original kept because the new file may be missing part of the video. The original could be damaged or cut short.")
             return
         }
         let files = [job.sourceURL] + ConversionPlanner.externalSubtitles(for: job.sourceURL).map(\.0)

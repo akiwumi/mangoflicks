@@ -72,22 +72,22 @@ struct ContentView: View {
     var body: some View {
         @Bindable var store = store
         NavigationSplitView {
-            List(selection: sectionBinding) {
-                Section("Library") {
-                    ForEach(FlatSection.library) { row($0) }
+            // Stacked rather than a bottom inset: a tall activity box then shortens the list instead of
+            // pushing it up under the window buttons.
+            VStack(spacing: 0) {
+                List(selection: sectionBinding) {
+                    Section("Library") {
+                        ForEach(FlatSection.library) { row($0) }
+                    }
+                    Section("Queue") {
+                        ForEach(FlatSection.queue) { row($0) }
+                    }
                 }
-                Section("Queue") {
-                    ForEach(FlatSection.queue) { row($0) }
-                }
+                .listStyle(.sidebar)
+                ActivityBox()
+                TrashOriginalsToggle()
             }
-            .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 280)
-            .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 0) {
-                    ActivityBox()
-                    TrashOriginalsToggle()
-                }
-            }
         } detail: {
             VStack(spacing: 0) {
                 PosterGrid(section: section, search: search)

@@ -71,9 +71,10 @@ struct ProbeResult: Codable {
         var fieldOrder: String?
         var sideDataList: [SideData]?
         var nbFrames: String?
+        var duration: String?
 
         enum CodingKeys: String, CodingKey {
-            case index, width, height, channels, tags, disposition
+            case index, width, height, channels, tags, disposition, duration
             case codecType = "codec_type"
             case codecName = "codec_name"
             case pixFmt = "pix_fmt"
@@ -86,6 +87,15 @@ struct ProbeResult: Codable {
         }
 
         var codec: String { codecName ?? "unknown" }
+        /// The stream's own length in seconds. MKV keeps it in a DURATION tag ("01:58:03.120000000").
+        var seconds: Double? {
+            if let d = duration.flatMap(Double.init), d > 0 { return d }
+            guard let tag = tags?.first(where: { $0.key.uppercased().hasPrefix("DURATION") })?.value else { return nil }
+            let parts = tag.split(separator: ":").compactMap { Double($0) }
+            guard parts.count == 3 else { return nil }
+            let total = parts[0] * 3600 + parts[1] * 60 + parts[2]
+            return total > 0 ? total : nil
+        }
         var language: String? {
             let lang = tags?["language"] ?? tags?["LANGUAGE"]
             return (lang == nil || lang == "und") ? nil : lang
@@ -121,6 +131,9 @@ struct ProbeResult: Codable {
     var duration: Double { Double(format.duration ?? "") ?? 0 }
     var video: Stream? { streams.first { $0.codecType == "video" && !$0.isAttachedPicture } }
     var audio: [Stream] { streams.filter { $0.codecType == "audio" } }
+    /// How long the picture itself runs (the sound, for audio files). The file's overall length can hide
+    /// a missing ending, because subtitles may run on past the last picture.
+    var pictureSeconds: Double { (video ?? audio.first)?.seconds ?? duration }
     var subtitles: [Stream] { streams.filter { $0.codecType == "subtitle" } }
 
     var sourceSummary: String {
