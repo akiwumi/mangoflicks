@@ -72,8 +72,6 @@ struct ContentView: View {
     var body: some View {
         @Bindable var store = store
         NavigationSplitView {
-            // Stacked rather than a bottom inset: a tall activity box then shortens the list instead of
-            // pushing it up under the window buttons.
             VStack(spacing: 0) {
                 List(selection: sectionBinding) {
                     Section("Library") {
@@ -87,6 +85,8 @@ struct ContentView: View {
                 ActivityBox()
                 TrashOriginalsToggle()
             }
+            // Without a zero minimum, the wrapping texts below the list push the whole window's content up.
+            .frame(minHeight: 0, maxHeight: .infinity)
             .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 280)
         } detail: {
             VStack(spacing: 0) {
