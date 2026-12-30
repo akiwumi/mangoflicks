@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MangoFlicks for Mac</title>
+<meta name="claude:search" content="Landing page for MangoFlicks, a free Mac app that turns films and TV episodes into Apple-ready files with artwork and details. Styled as a run of cinema posters: a 3D film strip orbiting a mango seen through huge letters, a yellow poster, a screening room with app screenshots, four one-sheets and a download poster.">
+<meta name="description" content="A free Mac app that turns your films and TV episodes into Apple-ready files, with the right poster and details, and puts them in the TV app.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ece8df">
+<meta name="color-scheme" content="light">
+<link rel="canonical" href="https://akiwumi.github.io/mangoflicks/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="MangoFlicks for Mac">
+<meta property="og:description" content="Films and TV shows, ready for every Apple screen.">
+<meta property="og:url" content="https://akiwumi.github.io/mangoflicks/">
+<meta property="og:image" content="https://akiwumi.github.io/mangoflicks/landing/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="landing/img/icon.png">
+<link rel="preload" href="landing/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="landing/type.css">
+<link rel="stylesheet" href="landing/style.css">
+</head>
+<body>
+
+<header class="hero paper" data-scene>
+  <nav aria-label="Main">
+    <a class="brand" href="#top"><img src="landing/img/icon.png" alt="" width="36" height="35">MangoFlicks</a>
+    <span class="links">
+      <a href="#screening">Screening</a>
+      <a href="#one-sheets">Features</a>
+      <a href="https://github.com/akiwumi/mangoflicks/blob/main/docs/GUIDE.md">Guide</a>
+      <a href="https://github.com/akiwumi/mangoflicks">GitHub</a>
+    </span>
+  </nav>
+
+  <i class="reg r1"></i><i class="reg r2"></i><i class="reg r3"></i>
+  <div class="inks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+  <div class="bill" id="top">
+    <div class="left">
+      <p class="tag">Films and TV shows, ready for every Apple screen.</p>
+      <p class="small">Drop in the files your Apple TV refuses to play. MangoFlicks finds the title, hangs the right poster, converts only what it has to and puts the film in the TV app.</p>
+    </div>
+
+    <div class="stage" data-tilt="9">
+      <h1 aria-label="MangoFlicks">
+        <span class="window" aria-hidden="true">
+          <span class="ring back"></span>
+          <img class="mango" src="landing/img/mango.webp" alt="" width="1080" height="1200">
+        </span>
+        <span class="front" aria-hidden="true">
+          <span class="ring"></span>
+          <img class="leaf" src="landing/img/leaf.webp" alt="" width="875" height="400">
+        </span>
+      </h1>
+    </div>
+
+    <div class="right">
+      <img class="barcode" src="landing/img/barcode.svg" alt="" width="207" height="60">
+      <div class="get">
+        <a class="btn" href="https://github.com/akiwumi/mangoflicks/releases/latest/download/MangoFlicks.dmg">Download for Mac</a>
+        <p class="small">Free. macOS 14 or newer, Apple silicon.<br><a href="https://github.com/akiwumi/mangoflicks/releases">All releases</a></p>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="yellow" data-scene>
+  <p class="quote">A file that plays on your Mac often won’t play on your Apple TV. And a file without tags turns up as a grey tile with a file name.</p>
+  <h2 class="stack3d" aria-label="Plays on every screen" data-tilt="7">
+    <span class="line" style="--shape:var(--type-plays);--at:0%;--z:0px"><i></i><i></i><i></i></span>
+    <span class="line" style="--shape:var(--type-onevery);--at:50%;--z:50px"><i></i><i></i><i></i></span>
+    <span class="line" style="--shape:var(--type-screen);--at:100%;--z:100px"><i></i><i></i><i></i></span>
+  </h2>
+  <ol class="acts">
+    <li><b>Drop it in</b>MKV, AVI, WMV, TS, MOV or MP4. One film or a whole folder.</li>
+    <li><b>Check the poster</b>The title, plot, cast and artwork arrive from TMDb and TheTVDB. Change anything you like.</li>
+    <li><b>Press Start</b>Video that Apple devices can already play is copied untouched. The rest is converted by your Mac’s own hardware.</li>
+  </ol>
+</section>
+
+<section class="screening" id="screening" data-scene>
+  <div class="beam" aria-hidden="true"></div>
+  <h2>Now screening</h2>
+  <div class="reels" role="group" aria-label="Choose a screenshot">
+    <button type="button" id="reel-library" aria-pressed="true" data-reel="library">Your library</button>
+    <button type="button" id="reel-converting" aria-pressed="false" data-reel="converting">Converting</button>
+    <button type="button" id="reel-people" aria-pressed="false" data-reel="people">Cast and crew</button>
+  </div>
+  <div class="house">
+    <div class="screen">
+      <img data-shot="library" class="on" src="landing/img/app-library.webp" width="1800" height="1097" alt="The MangoFlicks library in dark mode: a grid of film posters with the details of the selected film on the right">
+      <img data-shot="converting" src="landing/img/app-converting.webp" width="1800" height="1097" alt="Three films converting, each poster showing its step and a progress bar" loading="lazy">
+      <img data-shot="people" src="landing/img/app-people.webp" width="1800" height="1097" alt="The People panel with the actors, director, producer and screenwriter of a film filled in" loading="lazy">
+    </div>
+    <div class="spill" aria-hidden="true"></div>
+  </div>
+  <p class="caption" id="caption" aria-live="polite">Every film matched, with its poster. The details sit beside it, ready to edit.</p>
+  <div class="seats s2" aria-hidden="true"></div>
+  <div class="seats s1" aria-hidden="true"></div>
+</section>
+
+<section class="lobby" id="one-sheets" data-scene>
+  <h2>In the lobby</h2>
+  <div class="wall">
+    <article>
+      <div class="sheet colour" data-tilt="16" aria-hidden="true">
+        <span class="l1 bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <span class="l3 t">True<br>colour</span>
+        <span class="l2 fine">HDR10 · HLG · Dolby Vision</span>
+      </div>
+      <h3>HDR stays HDR</h3>
+      <p>HDR10, HLG and Dolby Vision are kept, with their colour data. Interlaced TV recordings are found and cleaned up when they’re converted.</p>
+    </article>
+    <article>
+      <div class="sheet words" data-tilt="16" aria-hidden="true">
+        <span class="l3 t">Read<br>my lips</span>
+        <span class="l1 mouth"></span>
+        <span class="l2 subs"><b>Every word, on screen.</b><b>Chaque mot, à l’écran.</b><b>Cada palabra, en pantalla.</b></span>
+      </div>
+      <h3>Subtitles from anywhere</h3>
+      <p>Keep every language. Read Blu-ray and DVD picture subtitles into text, search three services, or create them from the audio on your Mac.</p>
+    </article>
+    <article>
+      <div class="sheet sound" data-tilt="16" aria-hidden="true">
+        <span class="l1 waves"></span>
+        <span class="l2 cone"></span>
+        <span class="l3 t">Surrounded</span>
+      </div>
+      <h3>Sound for every room</h3>
+      <p>Each language gets a stereo track that plays anywhere and a 5.1 track for your surround system. DTS, TrueHD and FLAC become AC3.</p>
+    </article>
+    <article>
+      <div class="sheet night" data-tilt="16" aria-hidden="true">
+        <span class="l1 sky"></span>
+        <img class="l2 moon" src="landing/img/mango.webp" alt="" loading="lazy" width="1080" height="1200">
+        <span class="l2 roofs"></span>
+        <span class="l3 t">The night<br>shift</span>
+      </div>
+      <h3>A queue that runs till morning</h3>
+      <p>Line up a season and go to bed. It saves to your network drive, picks up after a restart and leaves the original alone if anything fails.</p>
+    </article>
+  </div>
+</section>
+
+<section class="archive paper" data-scene>
+  <i class="reg r1"></i><i class="reg r2"></i><i class="reg r3"></i>
+  <div class="columns">
+    <div class="col">
+      <h3>Posters</h3>
+      <p>Browse every poster and landscape image on TMDb and TheTVDB, in any language. Or drop in your own, and no later lookup will replace it.</p>
+      <h3>Details</h3>
+      <p>Title, year, genre, plot, cast, director, season, episode and network, all editable. Correct a match once and it is remembered.</p>
+      <h3>Many at once</h3>
+      <p>Select a whole season and edit it together. If/then rules can set tags for you.</p>
+    </div>
+    <div class="portrait" data-tilt="12">
+      <img src="landing/img/engraved.webp" alt="Engraving of the MangoFlicks mango wrapped in a film strip" loading="lazy" width="1562" height="1562">
+      <i class="tape"></i>
+    </div>
+    <div class="col">
+      <h3>The TV app</h3>
+      <p>Finished films go straight into the TV app on this Mac, or on another Mac in the house. Then they stream to Apple TV and sync to iPhone and iPad.</p>
+      <h3>Automation</h3>
+      <p>Watch folders, AppleScript, a URL scheme and a command line.</p>
+      <h3>Privacy</h3>
+      <p>No account and no analytics. Your audio and video never leave the Mac.</p>
+      <p><a href="https://github.com/akiwumi/mangoflicks/blob/main/docs/FEATURES.md">Read the full feature list</a></p>
+    </div>
+  </div>
+  <div class="shoulders"><h2>The full feature</h2></div>
+</section>
+</main>
+
+<footer class="final" id="download" data-scene>
+  <h2 class="outnow" aria-label="Out now" data-tilt="8"><span><img src="landing/img/mango.webp" alt="" loading="lazy" width="1080" height="1200"></span></h2>
+  <div class="cta">
+    <a class="btn big" href="https://github.com/akiwumi/mangoflicks/releases/latest/download/MangoFlicks.dmg">Download MangoFlicks</a>
+    <p>Free, for macOS 14 or newer on Apple silicon. Everything it needs is inside.<br><a href="https://github.com/akiwumi/mangoflicks/releases">See all releases on GitHub</a></p>
+  </div>
+  <details>
+    <summary>The first time you open it</summary>
+    <p>MangoFlicks isn’t signed by Apple, so macOS stops it once. Click Done on the warning, open System Settings, choose Privacy &amp; Security, scroll to Security and click Open Anyway. After that it opens like any other app. <a href="https://github.com/akiwumi/mangoflicks#if-your-mac-wont-open-mangoflicks">Full steps</a></p>
+  </details>
+  <p class="credits"><small>Created by</small> Eugene Akiwumi <small>film and TV details from</small> TMDb <small>and</small> TheTVDB <small>video by</small> FFmpeg <small>with</small> x264 x265 zimg <small>and</small> libass <small>tags by</small> AtomicParsley <small>speech and text recognition by</small> your own Mac</p>
+  <div class="legal">
+    <p>This product uses the TMDB API but is not endorsed or certified by TMDB. MangoFlicks isn’t affiliated with Apple. Only convert media you own or have the right to use. © 2026 Eugene Akiwumi.</p>
+    <p><a href="https://github.com/akiwumi/mangoflicks">GitHub</a> <a href="https://github.com/akiwumi/mangoflicks/blob/main/docs/GUIDE.md">Guide</a> <a href="https://github.com/akiwumi/mangoflicks/blob/main/THIRD-PARTY-NOTICES.md">Third-party notices</a></p>
+  </div>
+</footer>
+
+<script src="landing/main.js"></script>
+</body>
+</html>
