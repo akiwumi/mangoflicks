@@ -178,6 +178,17 @@ enum TestHooks {
             }
             store.enqueue([job])
             store.start(manual: false)
+            // -testQuitWhile converting|paused: quits in the middle, like choosing Quit from the menu.
+            if let moment = d.string(forKey: "testQuitWhile"), !moment.isEmpty {
+                for _ in 0..<600 {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if case .converting(let p) = job.status, p > 0 { break }
+                }
+                if moment == "paused" { store.pause() }
+                try? await Task.sleep(for: .seconds(2))
+                NSApp.terminate(nil)
+                return
+            }
             for _ in 0..<600 {
                 try? await Task.sleep(for: .seconds(1))
                 if case .done = job.status { break }

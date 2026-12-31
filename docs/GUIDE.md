@@ -1,6 +1,6 @@
 # MangoFlicks guide
 
-Version 0.7.4. How to install MangoFlicks and use it, step by step.
+Version 0.7.5. How to install MangoFlicks and use it, step by step.
 
 **Contents:** [Install MangoFlicks](#install-mangoflicks) · [If your Mac won't open it](#if-your-mac-won-t-open-it) · [The window](#the-window) · [Add your films](#add-your-films) · [Check the details](#check-the-details) · [Where it goes and what it's called](#where-it-goes-and-what-it-s-called) · [Sound, subtitles and chapters](#sound-subtitles-and-chapters) · [Work on many films at once](#work-on-many-films-at-once) · [Convert](#convert) · [Settings worth knowing](#settings-worth-knowing) · [How MangoFlicks compares](#how-mangoflicks-compares) · [Credits](#credits)
 
@@ -76,6 +76,8 @@ Click Select in the toolbar and a circle appears on every poster. Click the film
 Click Start in the toolbar to convert everything that's ready, or Convert This Video at the bottom of the details column for one film. While it runs, Start becomes Pause, with Stop beside it.
 
 Each poster says which step it has reached: converting, then tagging and checking the finished file, then saving it to its folder or drive, then adding it to the TV app if you asked for that. Saving has its own progress bar with the speed and the time left, and the line underneath always says what comes next. When a film is done it moves to Done in the sidebar.
+
+If you quit MangoFlicks while a film is converting, the conversion stops and the half-made file is removed. The film stays in the queue and starts from the beginning next time.
 
 To clear away the originals as you go, turn on Trash originals when done at the bottom of the sidebar. Each original, with any subtitle files beside it, moves to the Trash as soon as its new version has been checked and, if you asked for it, added to the TV app. MangoFlicks never empties the Trash, so you can put an original back. Network drives without a Trash keep theirs.
 

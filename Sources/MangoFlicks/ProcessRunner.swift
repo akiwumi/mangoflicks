@@ -82,7 +82,7 @@ enum FFmpegCapabilities {
             let pipe = Pipe()
             p.standardOutput = pipe
             p.standardError = FileHandle.nullDevice
-            if (try? p.run()) != nil {
+            if (try? ChildProcesses.launch(p)) != nil {
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 p.waitUntilExit()
                 for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
@@ -137,6 +137,34 @@ final class OutputCollector {
     }
 
     var text: String { String(decoding: data, as: UTF8.self) }
+}
+
+/// Every tool the app has started. macOS keeps them running when the app quits, so quitting has to stop them.
+/// Start tools with `launch`, never with `Process.run()`.
+enum ChildProcesses {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var running: [Process] = []
+    nonisolated(unsafe) private static var closed = false
+
+    static func launch(_ process: Process) throws {
+        lock.lock(); defer { lock.unlock() }
+        guard !closed else { throw FFmpegError.cancelled }
+        running.removeAll { !$0.isRunning }
+        try process.run()
+        running.append(process)
+    }
+
+    /// Stops every tool and lets no new one start. SIGKILL, because their output is thrown away anyway:
+    /// asked politely, ffmpeg first finishes the file (minutes for a long film), and a paused one wouldn't react.
+    static func stopAll(timeout: TimeInterval = 3) {
+        lock.lock()
+        closed = true
+        let processes = running
+        lock.unlock()
+        for p in processes where p.isRunning { kill(p.processIdentifier, SIGKILL) }
+        let deadline = Date().addingTimeInterval(timeout)
+        while processes.contains(where: \.isRunning), Date() < deadline { usleep(20_000) }
+    }
 }
 
 /// Runs one external process and reports its output.
@@ -273,7 +301,7 @@ final class ProcessRunner {
             }
             do {
                 touch()
-                try process.run()
+                try ChildProcesses.launch(process)
                 startWatchdog()
             } catch {
                 process.terminationHandler = nil

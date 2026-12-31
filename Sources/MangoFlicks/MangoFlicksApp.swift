@@ -3,7 +3,7 @@ import AppKit
 import UserNotifications
 
 /// Handles files dropped on the Dock icon or opened with MangoFlicks from Finder, mangoflicks:// links,
-/// notifications, and saving the queue on quit.
+/// notifications, and saving the queue and stopping the converter on quit.
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     @MainActor static var store: QueueStore?
     @MainActor static var pending: [URL] = []
@@ -29,7 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { AppDelegate.store?.saveNow() }
+        MainActor.assumeIsolated {
+            // Saved first, so the video being converted comes back waiting in the queue.
+            AppDelegate.store?.saveNow()
+            AppDelegate.store?.stopForQuit()
+        }
     }
 
     /// Shows notifications even while MangoFlicks is the frontmost app.
