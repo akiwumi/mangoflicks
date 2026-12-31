@@ -39,6 +39,8 @@ final class QueueStore {
     /// Pause and cancel for the parts of a job that aren't one ffmpeg run (OCR).
     @ObservationIgnored private var control: JobControl?
     @ObservationIgnored private var stopRequested = false
+    /// Unfinished files of the video being converted, removed if the app quits halfway.
+    @ObservationIgnored private var unfinishedFiles: [URL] = []
     /// Show chosen for a parsed show name (TMDb or TheTVDB), so every episode of a show uses the same match.
     @ObservationIgnored private var showMatches: [String: MatchMemory.Entry] = [:]
     /// Set while the Video menu asks for one lookup source.
@@ -589,6 +591,41 @@ final class QueueStore {
         runner?.cancel()
     }
 
+    /// Quitting: stops the converter, which would otherwise carry on without the app, and removes its
+    /// unfinished files. The app is gone right after this, so it waits, but only a few seconds.
+    func stopForQuit() {
+        control?.cancel()
+        ChildProcesses.stopAll()
+        let files = unfinishedFiles
+        guard !files.isEmpty else { return }
+        let done = DispatchSemaphore(value: 0)
+        // On its own thread: a network drive that stopped answering must not keep the app from quitting.
+        Thread.detachNewThread {
+            // More than one try: a copy to a network drive may still be letting go of its file.
+            for _ in 0..<12 {
+                if Self.removeUnfinished(files) { break }
+                Thread.sleep(forTimeInterval: 0.3)
+            }
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 5)
+    }
+
+    /// Removes the files, and AtomicParsley's own temporary copies beside them (same name plus "-temp-…").
+    /// True when nothing is left.
+    nonisolated private static func removeUnfinished(_ files: [URL]) -> Bool {
+        let fm = FileManager.default
+        var clean = true
+        for file in files {
+            let folder = file.deletingLastPathComponent()
+            let name = file.deletingPathExtension().lastPathComponent
+            for found in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where found.hasPrefix(name) {
+                do { try fm.removeItem(at: folder.appendingPathComponent(found)) } catch { clean = false }
+            }
+        }
+        return clean
+    }
+
     func cancel(_ job: ConversionJob) {
         switch job.status {
         case .converting, .readingSubtitles, .copying: break
@@ -644,6 +681,8 @@ final class QueueStore {
         let useLocalWork = AppSettings.encodeLocallyForNetwork && VolumeInfo.isNetwork(destination)
         let workFolder = useLocalWork ? Self.localWorkFolder : destination
         let scratch = fm.temporaryDirectory.appendingPathComponent("mangoflicks-\(UUID().uuidString)", isDirectory: true)
+        unfinishedFiles = [scratch]
+        defer { unfinishedFiles = [] }
 
         job.status = .converting(0)
         updateDock()
@@ -742,6 +781,7 @@ final class QueueStore {
                                         ext: probe.video == nil ? "m4a" : "m4v")
             let work = workFolder.appendingPathComponent(".mangoflicks-\(UUID().uuidString).m4v")
             workFile = work
+            unfinishedFiles += useLocalWork ? [work, destination.appendingPathComponent(work.lastPathComponent)] : [work]
 
             guard let plan = ConversionPlanner.plan(for: job, settings: settings, artworkFile: artworkFile,
                                                     burnInTextFile: burnFile, chaptersFile: chaptersFile,
@@ -1108,7 +1148,7 @@ enum MetadataPostProcessor {
         p.arguments = args
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
-        try? p.run()
+        guard (try? ChildProcesses.launch(p)) != nil else { return }
         p.waitUntilExit()
     }
 
