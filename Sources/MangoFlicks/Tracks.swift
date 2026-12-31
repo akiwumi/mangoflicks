@@ -70,6 +70,10 @@ struct SubtitleTrack: Identifiable, Equatable {
     var ocr = false
     /// You added this track yourself (file, download, AI or study), rather than it coming with the film.
     var addedByUser = false
+    /// Subtitle files only: correct the times when they don't match the speech in the film.
+    var fitTiming = true
+    /// Found not to match the film while converting; goes after the tracks that do.
+    var doubtful = false
 
     static let textCodecs: Set<String> = ["subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text"]
     static let textExtensions: Set<String> = ["srt", "ass", "ssa", "vtt"]

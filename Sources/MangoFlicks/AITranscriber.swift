@@ -313,6 +313,7 @@ struct AISubtitlesSheet: View {
         if let i = job.subtitles.firstIndex(where: { $0.source == .file(url) }) {
             job.subtitles[i].language = language
             job.subtitles[i].title = title
+            job.subtitles[i].fitTiming = false   // made from this film's own sound
         }
     }
 

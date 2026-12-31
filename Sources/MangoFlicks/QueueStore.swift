@@ -702,15 +702,19 @@ final class QueueStore {
                 }
             }
 
+            // Subtitle files are compared with the film's speech, and corrected if they're early or late.
+            var subtitles = job.subtitles
+            let fits = try await fitSubtitles(job, &subtitles, probe: probe, ffmpeg: ffmpeg, scratch: scratch, control: control)
+
             // Text subtitles to burn in are converted to .ass first, at a path that's safe in a filter.
             var burnFile: URL?
-            if let burn = job.subtitles.first(where: { $0.include && $0.burnIn }), !burn.isImageBased {
+            if let burn = subtitles.first(where: { $0.include && $0.burnIn }), !burn.isImageBased {
                 let ass = scratch.appendingPathComponent("burn.ass")
                 var args = ["-hide_banner", "-y", "-nostdin", "-loglevel", "error"]
                 switch burn.source {
                 case .embedded(let index, _): args += ["-i", job.sourceURL.path, "-map", "0:\(index)"]
                 case .file(let url):
-                    let clean = try SubtitleFiles.prepare(url, into: scratch, name: "burn-source", styled: true, duration: probe.duration)
+                    let clean = try SubtitleFiles.prepare(url, into: scratch, name: "burn-source", styled: true, duration: probe.duration, fit: fits[burn.id])
                     args += ["-sub_charenc", "UTF-8", "-i", clean.file.path]
                 }
                 args += ["-c:s", "ass", ass.path]
@@ -726,7 +730,6 @@ final class QueueStore {
             }
 
             // Picture subtitles chosen for "Convert to text" are read with OCR first.
-            var subtitles = job.subtitles
             let ocrTracks = subtitles.filter(\.willOCR)
             for (n, track) in ocrTracks.enumerated() {
                 let count = Double(ocrTracks.count)
@@ -762,7 +765,7 @@ final class QueueStore {
             for track in subtitles where track.include && !track.burnIn && !track.isImageBased {
                 guard case .file(let url) = track.source, let i = subtitles.firstIndex(where: { $0.id == track.id }) else { continue }
                 do {
-                    let clean = try SubtitleFiles.prepare(url, into: scratch, name: "subtitles-\(i)", styled: false, duration: probe.duration)
+                    let clean = try SubtitleFiles.prepare(url, into: scratch, name: "subtitles-\(i)", styled: false, duration: probe.duration, fit: fits[track.id])
                     subtitles[i].source = .file(clean.file)
                     cueCounts[track.id] = clean.cueCount
                 } catch where !track.addedByUser {
@@ -933,6 +936,10 @@ final class QueueStore {
             job.notes.append("Original kept because adding to the TV app didn't work.")
             return
         }
+        guard job.subtitleProblem == nil else {
+            job.notes.append("Original kept because of the subtitles, so you can convert it again.")
+            return
+        }
         guard complete else {
             job.notes.append("Original kept because the new file may be missing part of the video. The original could be damaged or cut short.")
             return
@@ -959,6 +966,70 @@ final class QueueStore {
             job.notes.append(trashed > 1 ? "Original and its subtitle files moved to the Trash (the Trash isn't emptied)."
                                          : "Original moved to the Trash (the Trash isn't emptied).")
         }
+    }
+
+    /// Compares every subtitle file with the voices in the film. Corrections are returned by track;
+    /// files that don't fit are left out when another one in the same language does, and pointed out if not.
+    private func fitSubtitles(_ job: ConversionJob, _ subtitles: inout [SubtitleTrack], probe: ProbeResult,
+                              ffmpeg: URL, scratch: URL, control: JobControl) async throws -> [UUID: SubtitleSync.Fit] {
+        var files: [(track: SubtitleTrack, url: URL)] = []
+        for t in subtitles where t.include && t.fitTiming && !t.isImageBased {
+            if case .file(let url) = t.source { files.append((t, url)) }
+        }
+        // Surround sound first: its centre channel is nearly all speech.
+        guard !files.isEmpty, let sound = probe.audio.first(where: { ($0.channels ?? 0) >= 6 }) ?? probe.audio.first else { return [:] }
+
+        job.status = .readingSubtitles(0)
+        updateDock()
+        try await control.checkpoint()
+        let pcm = scratch.appendingPathComponent("speech.pcm")
+        defer { try? FileManager.default.removeItem(at: pcm) }
+        let duration = probe.duration
+        let listener = ProcessRunner(stallTimeout: 120)
+        self.runner = listener
+        defer { self.runner = nil }
+        let speech: SpeechTrack
+        do {
+            try await listener.run(ffmpeg, SubtitleSync.arguments(source: job.sourceURL, stream: sound, output: pcm)) { line in
+                guard line.hasPrefix("out_time_us="), duration > 0,
+                      let micro = Double(line.dropFirst("out_time_us=".count)), micro > 0 else { return }
+                let p = min(1, micro / 1_000_000 / duration)
+                Task { @MainActor in
+                    if case .readingSubtitles = job.status { job.status = .readingSubtitles(p) }
+                    DockProgress.store?.updateDock()
+                }
+            }
+            speech = try await Task.detached { try SpeechTrack(pcm: pcm) }.value
+        } catch FFmpegError.cancelled {
+            throw FFmpegError.cancelled
+        } catch {
+            job.notes.append("The subtitle timing couldn't be checked, because the film's sound couldn't be read.")
+            return [:]
+        }
+
+        var fits: [UUID: SubtitleSync.Fit] = [:]
+        for (track, url) in files {
+            try await control.checkpoint()
+            fits[track.id] = await Task.detached { SubtitleFiles.fit(url, to: speech) }.value
+        }
+        let right = Set(files.filter { [.good, .moved].contains(fits[$0.track.id]?.verdict) && !$0.track.isForced }.map(\.track.language))
+        for (track, url) in files {
+            guard let fit = fits[track.id], let i = subtitles.firstIndex(where: { $0.id == track.id }) else { continue }
+            let name = url.lastPathComponent
+            switch fit.verdict {
+            case .good, .unsure:
+                break
+            case .moved:
+                job.notes.append("Subtitles: \(name) was timed for another version of the film, so its lines were \(SubtitleSync.describe(fit)).")
+            case .noMatch where !track.addedByUser && right.contains(track.language):
+                subtitles[i].include = false
+                job.notes.append("Subtitles: \(name) was left out, because it doesn't match the speech and another \(Languages.name(track.language)) file does.")
+            case .noMatch:
+                subtitles[i].doubtful = true
+                job.subtitleProblem("\(name) doesn't match the speech in this film, so it may be for another version. Try another subtitle file and choose Convert Again.")
+            }
+        }
+        return fits
     }
 
     nonisolated static func progressHandler(job: ConversionJob, duration: Double) -> (String) -> Void {

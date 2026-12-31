@@ -405,6 +405,19 @@ final class ConversionJob: Identifiable {
             }
             t.include = profile.keepSubtitles
             t.ocr = t.isImageBased
+            if SubtitleFiles.isOnlyAdverts(file.0) { continue }
+            subs.append(t)
+        }
+        // Files for the same film under another release's name, and ones downloaded here before.
+        for url in ConversionPlanner.similarSubtitles(for: sourceURL) + SubtitleFiles.earlierDownloads(for: sourceURL)
+        where !SubtitleFiles.isOnlyAdverts(url) {
+            var t = SubtitleTrack.fromFile(url, baseName: film)
+            if t.language == "und", !t.isImageBased, let lang = SubtitleFiles.language(of: url) {
+                t.language = lang
+                t.title = Languages.name(lang) + (t.isForced ? " (forced)" : "")
+            }
+            t.include = profile.keepSubtitles
+            t.ocr = t.isImageBased
             subs.append(t)
         }
         // Subtitles you added while the file was still being read stay, with the choices you made.
@@ -419,6 +432,16 @@ final class ConversionJob: Identifiable {
         }
     }
 
+    static let subtitleProblemPrefix = "Check the subtitles: "
+
+    /// Something about the subtitles that you should know: shown on the video, in its notes and in
+    /// the notification when it's done.
+    func subtitleProblem(_ text: String) { notes.append(Self.subtitleProblemPrefix + text) }
+
+    var subtitleProblem: String? {
+        notes.first { $0.hasPrefix(Self.subtitleProblemPrefix) }.map { String($0.dropFirst(Self.subtitleProblemPrefix.count)) }
+    }
+
     func addSubtitleFiles(_ urls: [URL]) {
         for url in urls where SubtitleTrack.fileExtensions.contains(url.pathExtension.lowercased()) {
             guard !subtitles.contains(where: { $0.source == .file(url) }) else { continue }
@@ -431,7 +454,7 @@ final class ConversionJob: Identifiable {
             }
             subtitles.append(t)
             if status.isActive {
-                notes.append("“\(url.lastPathComponent)” was added after converting had started, so it isn't in this copy. Choose Convert Again when it's done.")
+                subtitleProblem("“\(url.lastPathComponent)” was added after converting had started, so it isn't in this copy. Choose Convert Again when it's done.")
             }
         }
     }

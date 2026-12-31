@@ -84,7 +84,8 @@ struct StatusChip: View {
             if let n = store.queuePosition(of: job) { Chip("Queued #\(n)") } else { Chip("Ready") }
         case .readingSubtitles(let p), .converting(let p), .copying(let p): Chip("\(Int(p * 100))%", attention: true)
         case .tagging, .importing: Chip("Finishing", attention: true)
-        case .done: Chip("Done")
+        case .done:
+            if let problem = job.subtitleProblem { Chip("Check subtitles", attention: true).help(problem) } else { Chip("Done") }
         case .failed(let m): Chip("Failed", attention: true).help(m)
         case .cancelled: Chip("Cancelled")
         }

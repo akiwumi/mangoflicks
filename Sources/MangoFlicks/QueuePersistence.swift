@@ -22,6 +22,7 @@ struct PersistedSubtitle: Codable {
     var burnIn: Bool
     var ocr: Bool
     var addedByUser: Bool?
+    var fitTiming: Bool?
 
     init(_ t: SubtitleTrack) {
         switch t.source {
@@ -31,6 +32,7 @@ struct PersistedSubtitle: Codable {
         language = t.language; title = t.title; include = t.include
         isDefault = t.isDefault; isForced = t.isForced; burnIn = t.burnIn; ocr = t.ocr
         addedByUser = t.addedByUser
+        fitTiming = t.fitTiming
     }
 
     /// A file that has gone missing is kept: converting then says so instead of leaving it out quietly.
@@ -43,6 +45,7 @@ struct PersistedSubtitle: Codable {
                               isDefault: isDefault, isForced: isForced, burnIn: burnIn)
         t.ocr = ocr
         t.addedByUser = addedByUser ?? false
+        t.fitTiming = fitTiming ?? true
         return t
     }
 }
