@@ -210,7 +210,7 @@ enum SubtitleSync {
         // The chance variation of one line's sum. A short run of lines can fit somewhere by luck about
         // this well, so a step has to earn more than that.
         let length = lines.reduce(0) { $0 + $1.length } / Double(lines.count)
-        let cost = 10 * speech.spread * (length / SpeechTrack.step * 10).squareRoot()
+        let cost = 20 * speech.spread * (length / SpeechTrack.step * 10).squareRoot()
         var value = [Double](repeating: 0, count: size)
         var from = [Int16](repeating: 0, count: size * lines.count)
         for (n, l) in lines.enumerated() {
