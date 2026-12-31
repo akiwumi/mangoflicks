@@ -399,10 +399,7 @@ final class ConversionJob: Identifiable {
         let film = sourceURL.deletingPathExtension().lastPathComponent
         for file in ConversionPlanner.externalSubtitles(for: sourceURL) {
             var t = SubtitleTrack.fromFile(file.0, baseName: film)
-            if t.language == "und", let lang = file.1 {
-                t.language = lang
-                t.title = Languages.name(lang) + (t.isForced ? " (forced)" : "")
-            }
+            t.setLanguage(SubtitleFiles.language(of: file.0, named: t.language == "und" ? file.1 ?? "und" : t.language))
             t.include = profile.keepSubtitles
             t.ocr = t.isImageBased
             if SubtitleFiles.isOnlyAdverts(file.0) { continue }
@@ -412,10 +409,7 @@ final class ConversionJob: Identifiable {
         for url in ConversionPlanner.similarSubtitles(for: sourceURL) + SubtitleFiles.earlierDownloads(for: sourceURL)
         where !SubtitleFiles.isOnlyAdverts(url) {
             var t = SubtitleTrack.fromFile(url, baseName: film)
-            if t.language == "und", !t.isImageBased, let lang = SubtitleFiles.language(of: url) {
-                t.language = lang
-                t.title = Languages.name(lang) + (t.isForced ? " (forced)" : "")
-            }
+            t.setLanguage(SubtitleFiles.language(of: url, named: t.language))
             t.include = profile.keepSubtitles
             t.ocr = t.isImageBased
             subs.append(t)
@@ -448,10 +442,7 @@ final class ConversionJob: Identifiable {
             var t = SubtitleTrack.fromFile(url, baseName: sourceURL.deletingPathExtension().lastPathComponent)
             t.ocr = t.isImageBased
             t.addedByUser = true
-            if t.language == "und", !t.isImageBased, let lang = SubtitleFiles.language(of: url) {
-                t.language = lang
-                t.title = Languages.name(lang) + (t.isForced ? " (forced)" : "")
-            }
+            t.setLanguage(SubtitleFiles.language(of: url, named: t.language))
             subtitles.append(t)
             if status.isActive {
                 subtitleProblem("“\(url.lastPathComponent)” was added after converting had started, so it isn't in this copy. Choose Convert Again when it's done.")

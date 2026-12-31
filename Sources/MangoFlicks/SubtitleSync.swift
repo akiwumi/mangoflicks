@@ -242,7 +242,7 @@ enum SubtitleSync {
     }
 
     static func isAdvert(_ text: String) -> Bool {
-        text.range(of: #"https?://|www\.|\b[a-z0-9-]+\.(com|org|net|mx|io|tv|ag|lt)\b|opensubtitles|\byts\b|\byify\b|subtitles? by|(sync|corrected|translated|ripped|downloaded) (by|from)"#,
+        text.range(of: #"https?://|www\.|\b[a-z0-9-]+\.(com|org|net|mx|io|tv|ag|lt|co|info|me|club|xyz|se|id)\b|blogspot|opensubtitles|\byts\b|\byify\b|subtitles? by|(sync|corrected|translated|ripped|downloaded) (by|from)"#,
                    options: [.regularExpression, .caseInsensitive]) != nil
     }
 

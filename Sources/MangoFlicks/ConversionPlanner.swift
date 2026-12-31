@@ -59,11 +59,11 @@ enum ConversionPlanner {
     }
 
     /// Convenience used by previews: builds the job from a ConversionJob's current choices.
-    static func plan(for job: ConversionJob, settings: ConversionSettings, artworkFile: URL?,
+    static func plan(for job: ConversionJob, source: URL? = nil, settings: ConversionSettings, artworkFile: URL?,
                      burnInTextFile: URL? = nil, chaptersFile: URL? = nil,
                      subtitles: [SubtitleTrack]? = nil, output: URL) -> ConversionPlan? {
         guard let probe = job.probe else { return nil }
-        return plan(Job(source: job.sourceURL, probe: probe, metadata: job.metadata, mode: job.mode,
+        return plan(Job(source: source ?? job.sourceURL, probe: probe, metadata: job.metadata, mode: job.mode,
                         audio: job.audio, subtitles: subtitles ?? job.subtitles, burnInTextFile: burnInTextFile,
                         chaptersFile: chaptersFile, artworkFile: artworkFile, hdr: job.hdr,
                         interlaced: job.interlaced, deinterlace: job.shouldDeinterlace),

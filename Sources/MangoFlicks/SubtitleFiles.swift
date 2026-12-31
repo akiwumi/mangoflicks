@@ -143,18 +143,35 @@ enum SubtitleFiles {
             .map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast) }
             .sorted { $0.1 > $1.1 }
         var languages = Set<String>()
-        return files.map(\.0).filter { languages.insert(SubtitleTrack.fromFile($0, baseName: base).language).inserted }
+        return files.map(\.0).filter {
+            languages.insert(language(of: $0, named: SubtitleTrack.fromFile($0, baseName: base).language)).inserted
+        }
     }
 
-    /// The language a file is written in (ISO 639-2), for names that don't say.
-    static func language(of url: URL) -> String? {
+    /// The language of a subtitle file: from its name, unless the text clearly says otherwise. Release
+    /// names mention other languages too, such as the film's own ("Film.2026.GERMAN.WEB.English.srt").
+    static func language(of url: URL, named: String) -> String {
+        guard !SubtitleTrack.imageExtensions.contains(url.pathExtension.lowercased()),
+              let (written, confidence) = detect(url) else { return named }
+        if named == "und" { return confidence > 0.6 ? written : named }
+        // Too alike to overrule a name.
+        let alike: [Set<String>] = [["nor", "nob", "nno", "dan"], ["hrv", "srp", "bos", "slv"], ["ind", "msa"], ["ces", "slk"], ["por", "glg"]]
+        if alike.contains(where: { $0.contains(written) && $0.contains(named) }) { return named }
+        return confidence > 0.95 ? written : named
+    }
+
+    private static func detect(_ url: URL) -> (language: String, confidence: Double)? {
         guard let data = try? Data(contentsOf: url), let text = try? decode(data) else { return nil }
-        let sample = cues(in: text, format: format(of: text, fallback: url.pathExtension.lowercased()))
-            .prefix(200).map(\.text).joined(separator: "\n")
+        // Adverts and credits, often in another language, come first and last.
+        var lines = cues(in: text, format: format(of: text, fallback: url.pathExtension.lowercased()))
+            .filter { !SubtitleSync.isAdvert($0.text) }
+        if lines.count > 40 { lines = Array(lines.dropFirst(5).dropLast(5)) }
+        let sample = lines.prefix(300).map(\.text).joined(separator: "\n")
         guard sample.count > 40 else { return nil }
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(sample)
-        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first, confidence > 0.6 else { return nil }
-        return Languages.alpha3(String(language.rawValue.prefix { $0 != "-" }))
+        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first,
+              let code = Languages.alpha3(String(language.rawValue.prefix { $0 != "-" })) else { return nil }
+        return (code, confidence)
     }
 }

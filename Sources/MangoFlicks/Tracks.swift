@@ -98,6 +98,12 @@ struct SubtitleTrack: Identifiable, Equatable {
         }
     }
 
+    /// A text file whose times are compared with the film's speech when the job runs.
+    var needsFitting: Bool {
+        guard case .file = source else { return false }
+        return include && fitTiming && !isImageBased
+    }
+
     /// The track will be turned into text with OCR when the job runs.
     var willOCR: Bool { include && ocr && isImageBased && !burnIn }
 
@@ -106,6 +112,11 @@ struct SubtitleTrack: Identifiable, Equatable {
         case .embedded(let index, let codec): return "Track \(index) · \(codec.uppercased())"
         case .file(let url): return url.lastPathComponent
         }
+    }
+
+    mutating func setLanguage(_ code: String) {
+        language = code
+        title = Languages.name(code) + (isForced ? " (forced)" : "")
     }
 
     /// "Film.en.forced", "Film [Forced]" and "Film_forced_en", but not a film called "Forced Entry".

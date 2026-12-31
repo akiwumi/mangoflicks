@@ -704,7 +704,12 @@ final class QueueStore {
 
             // Subtitle files are compared with the film's speech, and corrected if they're early or late.
             var subtitles = job.subtitles
-            let fits = try await fitSubtitles(job, &subtitles, probe: probe, ffmpeg: ffmpeg, scratch: scratch, control: control)
+            // That reads the whole film once more, so a film on a network drive is copied here first if it fits.
+            var film = job.sourceURL
+            if Self.needsFitting(subtitles), !probe.audio.isEmpty, VolumeInfo.isNetwork(film) {
+                film = try await localCopy(of: job, in: scratch, control: control)
+            }
+            let fits = try await fitSubtitles(job, &subtitles, film: film, probe: probe, ffmpeg: ffmpeg, scratch: scratch, control: control)
 
             // Text subtitles to burn in are converted to .ass first, at a path that's safe in a filter.
             var burnFile: URL?
@@ -712,7 +717,7 @@ final class QueueStore {
                 let ass = scratch.appendingPathComponent("burn.ass")
                 var args = ["-hide_banner", "-y", "-nostdin", "-loglevel", "error"]
                 switch burn.source {
-                case .embedded(let index, _): args += ["-i", job.sourceURL.path, "-map", "0:\(index)"]
+                case .embedded(let index, _): args += ["-i", film.path, "-map", "0:\(index)"]
                 case .file(let url):
                     let clean = try SubtitleFiles.prepare(url, into: scratch, name: "burn-source", styled: true, duration: probe.duration, fit: fits[burn.id])
                     args += ["-sub_charenc", "UTF-8", "-i", clean.file.path]
@@ -739,7 +744,7 @@ final class QueueStore {
                 let ocrRunner = ProcessRunner(stallTimeout: 120)
                 self.runner = ocrRunner
                 let result = try await SubtitleOCR.convert(
-                    track: track, source: job.sourceURL, probe: probe, folder: scratch, control: control,
+                    track: track, source: film, probe: probe, folder: scratch, control: control,
                     runner: ocrRunner
                 ) { p in
                     Task { @MainActor in
@@ -786,7 +791,7 @@ final class QueueStore {
             workFile = work
             unfinishedFiles += useLocalWork ? [work, destination.appendingPathComponent(work.lastPathComponent)] : [work]
 
-            guard let plan = ConversionPlanner.plan(for: job, settings: settings, artworkFile: artworkFile,
+            guard let plan = ConversionPlanner.plan(for: job, source: film, settings: settings, artworkFile: artworkFile,
                                                     burnInTextFile: burnFile, chaptersFile: chaptersFile,
                                                     subtitles: subtitles, output: work) else { return }
             job.notes += plan.notes
@@ -968,12 +973,43 @@ final class QueueStore {
         }
     }
 
+    private static func needsFitting(_ subtitles: [SubtitleTrack]) -> Bool { subtitles.contains(where: \.needsFitting) }
+
+    /// Copies a film from a network drive into the scratch folder, or returns the original when there
+    /// isn't room for it and the new file, or the copy fails.
+    private func localCopy(of job: ConversionJob, in scratch: URL, control: JobControl) async throws -> URL {
+        let source = job.sourceURL
+        let size = Double(job.fileBytes)
+        let free = (try? scratch.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage ?? 0
+        guard size > 0, Double(free) > size * 2.2 + 5_000_000_000 else { return source }
+        let copy = scratch.appendingPathComponent("film").appendingPathExtension(source.pathExtension)
+        job.status = .readingSubtitles(0)
+        updateDock()
+        defer { job.speed = "" }
+        do {
+            try await FileCopier.copy(source, to: scratch.appendingPathComponent("film.partial"), then: copy, control: control) { p in
+                Task { @MainActor in
+                    guard case .readingSubtitles = job.status else { return }
+                    job.status = .readingSubtitles(p.fraction * 0.9)
+                    job.speed = FileCopier.describe(p)
+                    DockProgress.store?.updateDock()
+                }
+            }
+            return copy
+        } catch FFmpegError.cancelled {
+            throw FFmpegError.cancelled
+        } catch {
+            return source
+        }
+    }
+
     /// Compares every subtitle file with the voices in the film. Corrections are returned by track;
     /// files that don't fit are left out when another one in the same language does, and pointed out if not.
-    private func fitSubtitles(_ job: ConversionJob, _ subtitles: inout [SubtitleTrack], probe: ProbeResult,
+    private func fitSubtitles(_ job: ConversionJob, _ subtitles: inout [SubtitleTrack], film: URL, probe: ProbeResult,
                               ffmpeg: URL, scratch: URL, control: JobControl) async throws -> [UUID: SubtitleSync.Fit] {
         var files: [(track: SubtitleTrack, url: URL)] = []
-        for t in subtitles where t.include && t.fitTiming && !t.isImageBased {
+        for t in subtitles where t.needsFitting {
             if case .file(let url) = t.source { files.append((t, url)) }
         }
         // Surround sound first: its centre channel is nearly all speech.
@@ -990,7 +1026,7 @@ final class QueueStore {
         defer { self.runner = nil }
         let speech: SpeechTrack
         do {
-            try await listener.run(ffmpeg, SubtitleSync.arguments(source: job.sourceURL, stream: sound, output: pcm)) { line in
+            try await listener.run(ffmpeg, SubtitleSync.arguments(source: film, stream: sound, output: pcm)) { line in
                 guard line.hasPrefix("out_time_us="), duration > 0,
                       let micro = Double(line.dropFirst("out_time_us=".count)), micro > 0 else { return }
                 let p = min(1, micro / 1_000_000 / duration)
