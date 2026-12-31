@@ -177,6 +177,24 @@ enum SubtitleText {
         }
     }
 
+    /// The same .ass file with every line's times changed, keeping its styles.
+    static func retimeASS(_ text: String, _ time: (Double) -> Double) -> String {
+        func stamp(_ t: Double) -> String {
+            let cs = Int((max(0, t) * 100).rounded())
+            return String(format: "%d:%02d:%02d.%02d", cs / 360_000, (cs / 6000) % 60, (cs / 100) % 60, cs % 100)
+        }
+        return text.components(separatedBy: "\n").compactMap { line -> String? in
+            guard line.lowercased().hasPrefix("dialogue:") else { return line }
+            // Start and end are always the second and third fields.
+            var fields = line.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
+            guard fields.count == 4, let start = Self.time(fields[1]), let end = Self.time(fields[2]) else { return line }
+            guard time(end) > 0 else { return nil }
+            fields[1] = stamp(time(start))
+            fields[2] = stamp(time(end))
+            return fields.joined(separator: ",")
+        }.joined(separator: "\n")
+    }
+
     /// One caption at a time: where cues overlap, their lines are shown together. Text tracks in an
     /// .m4v can't hold overlapping captions.
     static func flatten(_ cues: [SubtitleCue]) -> [SubtitleCue] {

@@ -68,6 +68,7 @@ extension ConversionJob {
         case .tagging: return ("Tagging and checking…", Theme.mangoText)
         case .copying(let p): return ("Saving · \(Int(p * 100))%", Theme.mangoText)
         case .importing: return ("Adding to the TV app…", Theme.mangoText)
+        case .done where subtitleProblem != nil: return ("Check the subtitles", Theme.mangoText)
         case .done: return ("Done", Theme.success)
         case .failed: return ("Failed", .red)
         case .cancelled: return ("Cancelled", Theme.inkMuted)

@@ -21,6 +21,7 @@ enum Notifier {
         let title = m.kind == .tvShow ? "\(m.showName.isEmpty ? "Episode" : m.showName) \(m.episodeID)" : m.displayTitle
         var body = m.kind == .tvShow ? "“\(m.displayTitle)” is ready" : "Ready"
         body += job.addToTV ? " and in the TV app." : ": \(output.lastPathComponent)"
+        if let problem = job.subtitleProblem { body += " Check the subtitles: \(problem)" }
         post(title: "Converted: \(title)", body: body, artwork: m.posterURL, id: job.id.uuidString)
     }
 

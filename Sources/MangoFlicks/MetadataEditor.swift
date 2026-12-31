@@ -987,6 +987,12 @@ struct SubtitleRow: View {
                     }
                     .toggleStyle(.checkbox)
                     .font(.caption)
+                    if case .file = track.source {
+                        Toggle("Match the timing to the film's speech", isOn: $track.fitTiming)
+                            .toggleStyle(.checkbox)
+                            .font(.caption)
+                            .help("Subtitles made for another release can run early or late. MangoFlicks listens to the film and corrects them when it converts.")
+                    }
                     if track.isImageBased {
                         Text(pictureMode.wrappedValue.explanation)
                             .font(.caption2).foregroundStyle(pictureMode.wrappedValue == .leaveOut ? .orange : .secondary)

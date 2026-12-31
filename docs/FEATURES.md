@@ -1,6 +1,6 @@
 # MangoFlicks features
 
-Version 0.7.5. Everything below is built into the app, including the tools it needs: nothing else has to be installed.
+Version 0.7.6. Everything below is built into the app, including the tools it needs: nothing else has to be installed.
 
 ## Matching and metadata
 
@@ -79,6 +79,9 @@ Version 0.7.5. Everything below is built into the app, including the tools it ne
 ## Subtitles
 
 - **Text subtitles are kept**, in every language the file has, along with sidecar `.srt` files next to the video.
+- **Timing that fits.** Subtitle files are compared with the speech in the film before converting. Ones made for
+  another release (another speed, start or cut) are corrected; ones that don't fit at all are pointed out.
+- **Files found by title:** subtitles next to a film are picked up by title and year, whatever the release is called.
 - **Any text encoding.** Subtitle files are converted to UTF-8 first, so accents and non-Latin letters aren't lost.
 - **Made for Apple's players:** the subtitles you add come first in the menu and forced ones last, and the finished
   file is checked to hold every line.

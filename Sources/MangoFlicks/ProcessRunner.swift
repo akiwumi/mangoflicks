@@ -167,6 +167,40 @@ enum ChildProcesses {
     }
 }
 
+/// Moves a pipe's output into a collector. Reading and storing happen under one lock, so the last
+/// piece can't still be on its way when the process has ended and the output is used.
+private final class PipeReader: @unchecked Sendable {
+    private let handle: FileHandle
+    private let collector: OutputCollector
+    private let lock = NSLock()
+    private var finished = false
+
+    init(_ pipe: Pipe, _ collector: OutputCollector, activity: @escaping () -> Void) {
+        handle = pipe.fileHandleForReading
+        self.collector = collector
+        handle.readabilityHandler = { [weak self] _ in
+            if self?.read() == true { activity() }
+        }
+    }
+
+    private func read() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard !finished else { return false }
+        let data = handle.availableData
+        collector.append(data)
+        return !data.isEmpty
+    }
+
+    /// Reads what's left, once the process has ended.
+    func finish() {
+        handle.readabilityHandler = nil
+        lock.lock(); defer { lock.unlock() }
+        guard !finished else { return }
+        finished = true
+        collector.append(handle.readDataToEndOfFile())
+    }
+}
+
 /// Runs one external process and reports its output.
 final class ProcessRunner {
     private let process = Process()
@@ -266,23 +300,13 @@ final class ProcessRunner {
 
         let outCollector = OutputCollector(onLine: onLine)
         let errCollector = OutputCollector(onLine: nil)
-        out.fileHandleForReading.readabilityHandler = { [weak self] h in
-            let d = h.availableData
-            if !d.isEmpty { self?.touch() }
-            outCollector.append(d)
-        }
-        err.fileHandleForReading.readabilityHandler = { [weak self] h in
-            let d = h.availableData
-            if !d.isEmpty { self?.touch() }
-            errCollector.append(d)
-        }
+        let outReader = PipeReader(out, outCollector) { [weak self] in self?.touch() }
+        let errReader = PipeReader(err, errCollector) { [weak self] in self?.touch() }
 
         return try await withCheckedThrowingContinuation { continuation in
             process.terminationHandler = { [weak self] p in
-                out.fileHandleForReading.readabilityHandler = nil
-                err.fileHandleForReading.readabilityHandler = nil
-                outCollector.append(out.fileHandleForReading.readDataToEndOfFile())
-                errCollector.append(err.fileHandleForReading.readDataToEndOfFile())
+                outReader.finish()
+                errReader.finish()
                 var stalled: String?
                 if let self {
                     self.watchdog?.cancel()

@@ -29,6 +29,10 @@ enum TestHooks {
             }
             return
         }
+        if let path = d.string(forKey: "testSync"), !path.isEmpty {
+            sync(path)
+            return
+        }
         if let path = d.string(forKey: "testConvert"), !path.isEmpty {
             convert(path, store: store)
             return
@@ -122,6 +126,37 @@ enum TestHooks {
         try? await Task.sleep(for: .seconds(1))
         snap(dir.appendingPathComponent("many-undone.png"))
         try? lines.joined(separator: "\n").write(to: dir.appendingPathComponent("posters.txt"), atomically: true, encoding: .utf8)
+    }
+
+    /// -testSync <film or sound file> -testSubtitles <file>|<file> -testOutput <text file>: compares each
+    /// subtitle file with the speech, writes what it found, puts corrected copies next to the text file and quits.
+    @MainActor
+    static func sync(_ path: String) {
+        let d = UserDefaults.standard
+        let out = URL(fileURLWithPath: d.string(forKey: "testOutput") ?? path + ".sync.txt")
+        let files = (d.string(forKey: "testSubtitles") ?? "").split(separator: "|").map { URL(fileURLWithPath: String($0)) }
+        Task { @MainActor in
+            var lines: [String] = []
+            let pcm = FileManager.default.temporaryDirectory.appendingPathComponent("mf-sync-\(UUID().uuidString).pcm")
+            do {
+                guard let ffmpeg = FFmpegLocator.ffmpeg else { throw FFmpegError.notInstalled }
+                let source = URL(fileURLWithPath: path)
+                let probe = try await ProbeResult.probe(source)
+                guard let sound = probe.audio.first(where: { ($0.channels ?? 0) >= 6 }) ?? probe.audio.first else { throw FFmpegError.failed("no sound") }
+                let began = Date()
+                try await ProcessRunner().run(ffmpeg, SubtitleSync.arguments(source: source, stream: sound, output: pcm))
+                let speech = try SpeechTrack(pcm: pcm)
+                lines.append(String(format: "sound %.0f s, read in %.1f s", speech.duration, Date().timeIntervalSince(began)))
+                for (n, url) in files.enumerated() {
+                    guard let fit = SubtitleFiles.fit(url, to: speech) else { lines.append("unreadable \(url.lastPathComponent)"); continue }
+                    lines.append("\(fit.verdict) before \(String(format: "%.1f", fit.before)) after \(String(format: "%.1f", fit.after)) jumps \(fit.jumps) lines \(fit.cues.count): \(SubtitleSync.describe(fit)) [\(url.lastPathComponent)]")
+                    _ = try? SubtitleFiles.prepare(url, into: out.deletingLastPathComponent(), name: "synced-\(n)", styled: false, duration: probe.duration, fit: fit)
+                }
+            } catch { lines.append("failed \(error.localizedDescription)") }
+            try? FileManager.default.removeItem(at: pcm)
+            try? lines.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+            NSApp.terminate(nil)
+        }
     }
 
     /// -testConvert <video> [-testTV YES] [-testPoster <image>]: adds the video, tags it with sample

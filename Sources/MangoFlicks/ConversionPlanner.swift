@@ -59,11 +59,11 @@ enum ConversionPlanner {
     }
 
     /// Convenience used by previews: builds the job from a ConversionJob's current choices.
-    static func plan(for job: ConversionJob, settings: ConversionSettings, artworkFile: URL?,
+    static func plan(for job: ConversionJob, source: URL? = nil, settings: ConversionSettings, artworkFile: URL?,
                      burnInTextFile: URL? = nil, chaptersFile: URL? = nil,
                      subtitles: [SubtitleTrack]? = nil, output: URL) -> ConversionPlan? {
         guard let probe = job.probe else { return nil }
-        return plan(Job(source: job.sourceURL, probe: probe, metadata: job.metadata, mode: job.mode,
+        return plan(Job(source: source ?? job.sourceURL, probe: probe, metadata: job.metadata, mode: job.mode,
                         audio: job.audio, subtitles: subtitles ?? job.subtitles, burnInTextFile: burnInTextFile,
                         chaptersFile: chaptersFile, artworkFile: artworkFile, hdr: job.hdr,
                         interlaced: job.interlaced, deinterlace: job.shouldDeinterlace),
@@ -76,7 +76,7 @@ enum ConversionPlanner {
     /// The text tracks in the order they're written, which is the order of the player's menu: your
     /// default, then the ones you added, then those that came with the film, and forced ones last.
     static func softTracks(_ all: [SubtitleTrack]) -> [SubtitleTrack] {
-        func rank(_ t: SubtitleTrack) -> Int { t.isDefault ? 0 : t.isForced ? 3 : t.addedByUser ? 1 : 2 }
+        func rank(_ t: SubtitleTrack) -> Int { t.isDefault ? 0 : t.isForced ? 4 : t.doubtful ? 3 : t.addedByUser ? 1 : 2 }
         return all.filter(isSoftTrack).enumerated()
             .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
@@ -490,15 +490,60 @@ enum ConversionPlanner {
             }
     }
 
+    /// Subtitle files next to a video that are for the same film by title and year, or the same episode,
+    /// though they're named after another release: "Film.2026.WEB-OTHER.srt" beside "Film.2026.BluRay.mkv".
+    /// Also "English.srt" beside the only video in a folder.
+    static func similarSubtitles(for source: URL) -> [URL] {
+        func plain(_ s: String) -> String {
+            var words = s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+                .split { !$0.isLetter && !$0.isNumber }.map(String.init)
+            while words.count > 1, let last = words.last, isLanguageWord(last) { words.removeLast() }
+            return words.joined(separator: " ")
+        }
+        let folder = source.deletingLastPathComponent()
+        let fm = FileManager.default
+        let exact = Set(externalSubtitles(for: source).map(\.0.path))
+        var files = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for name in ["Subs", "Subtitles"] {
+            files += (try? fm.contentsOfDirectory(at: folder.appendingPathComponent(name, isDirectory: true),
+                                                  includingPropertiesForKeys: nil)) ?? []
+        }
+        let film = FilenameParser.parse(source)
+        let alone = isOnlyVideo(source)
+        return files.filter { url in
+            guard SubtitleTrack.fileExtensions.contains(url.pathExtension.lowercased()),
+                  !url.lastPathComponent.hasPrefix("."), !exact.contains(url.path) else { return false }
+            let name = url.deletingPathExtension().lastPathComponent
+            let words = name.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+            if alone, !words.isEmpty, words.allSatisfy(isLanguageWord) { return true }
+            guard name.count >= 4 else { return false }
+            let other = FilenameParser.parse(url)
+            guard other.kind == film.kind else { return false }
+            switch film.kind {
+            case .tvShow:
+                return !film.showName.isEmpty && plain(other.showName) == plain(film.showName)
+                    && other.season == film.season && other.episode == film.episode
+            case .movie:
+                return !film.title.isEmpty && plain(other.title) == plain(film.title)
+                    && (other.year == film.year || other.year.isEmpty || film.year.isEmpty)
+            default:
+                return false
+            }
+        }
+        .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    private static func isLanguageWord(_ word: String) -> Bool {
+        ["forced", "sdh", "cc", "hi", "default"].contains(word)
+            || Languages.alpha3(word).flatMap { Locale.LanguageCode($0).identifier(.alpha2) } != nil
+    }
+
     /// "Film [Forced].srt" or "Film_en.srt", but not "Film 2.srt" or "Film Returns.srt".
     private static func namesOnlyLanguage(_ url: URL, after base: String) -> Bool {
         let name = url.deletingPathExtension().lastPathComponent
         guard name.hasPrefix(base), let next = name.dropFirst(base.count).first, " [(_-".contains(next) else { return false }
         let words = name.dropFirst(base.count).lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
-        return !words.isEmpty && words.allSatisfy {
-            ["forced", "sdh", "cc", "hi", "default"].contains($0)
-                || Languages.alpha3($0).flatMap { Locale.LanguageCode($0).identifier(.alpha2) } != nil
-        }
+        return !words.isEmpty && words.allSatisfy(isLanguageWord)
     }
 
     /// True when the video is the only one in its folder, so a "Subs" folder must belong to it.

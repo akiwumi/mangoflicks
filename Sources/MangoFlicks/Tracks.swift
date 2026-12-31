@@ -70,6 +70,10 @@ struct SubtitleTrack: Identifiable, Equatable {
     var ocr = false
     /// You added this track yourself (file, download, AI or study), rather than it coming with the film.
     var addedByUser = false
+    /// Subtitle files only: correct the times when they don't match the speech in the film.
+    var fitTiming = true
+    /// Found not to match the film while converting; goes after the tracks that do.
+    var doubtful = false
 
     static let textCodecs: Set<String> = ["subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "text"]
     static let textExtensions: Set<String> = ["srt", "ass", "ssa", "vtt"]
@@ -94,6 +98,12 @@ struct SubtitleTrack: Identifiable, Equatable {
         }
     }
 
+    /// A text file whose times are compared with the film's speech when the job runs.
+    var needsFitting: Bool {
+        guard case .file = source else { return false }
+        return include && fitTiming && !isImageBased
+    }
+
     /// The track will be turned into text with OCR when the job runs.
     var willOCR: Bool { include && ocr && isImageBased && !burnIn }
 
@@ -102,6 +112,11 @@ struct SubtitleTrack: Identifiable, Equatable {
         case .embedded(let index, let codec): return "Track \(index) · \(codec.uppercased())"
         case .file(let url): return url.lastPathComponent
         }
+    }
+
+    mutating func setLanguage(_ code: String) {
+        language = code
+        title = Languages.name(code) + (isForced ? " (forced)" : "")
     }
 
     /// "Film.en.forced", "Film [Forced]" and "Film_forced_en", but not a film called "Forced Entry".

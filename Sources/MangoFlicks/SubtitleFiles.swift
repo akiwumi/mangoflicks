@@ -92,6 +92,13 @@ enum SubtitleFiles {
             : SubtitleText.parseSRT(text, keepStyle: keepStyle)
     }
 
+    /// Compares a file's times with the speech in the film. Nil when it can't be read as text.
+    static func fit(_ url: URL, to speech: SpeechTrack) -> SubtitleSync.Fit? {
+        guard let data = try? Data(contentsOf: url), let text = try? decode(data) else { return nil }
+        let format = format(of: text, fallback: url.pathExtension.lowercased())
+        return SubtitleSync.fit(SubtitleText.flatten(cues(in: text, format: format, keepStyle: true)), to: speech)
+    }
+
     /// Checks a download before it's saved, so a bad one is reported in the search window.
     static func check(_ data: Data, name: String) throws {
         let text = try decode(data)
@@ -100,31 +107,71 @@ enum SubtitleFiles {
 
     /// Writes a clean UTF-8 copy for ffmpeg. Tracks that stay text become plain .srt; with `styled`
     /// (burning in) an .ass file keeps its own look. Lines after the film's end are dropped, because
-    /// they would make the finished file longer than the film.
-    static func prepare(_ url: URL, into folder: URL, name: String, styled: Bool, duration: Double) throws -> Prepared {
+    /// they would make the finished file longer than the film. `fit` corrects the times.
+    static func prepare(_ url: URL, into folder: URL, name: String, styled: Bool, duration: Double,
+                        fit: SubtitleSync.Fit? = nil) throws -> Prepared {
         guard FileManager.default.fileExists(atPath: url.path) else { throw SubtitleFileError.missing(url.lastPathComponent) }
         let text = try decode(Data(contentsOf: url))
         let format = format(of: text, fallback: url.pathExtension.lowercased())
-        var cues = SubtitleText.flatten(cues(in: text, format: format, keepStyle: true))
+        let fit = fit?.verdict == .moved ? fit : nil
+        var cues = fit?.cues ?? SubtitleText.flatten(cues(in: text, format: format, keepStyle: true))
         if duration > 0 {
             cues = cues.filter { $0.start < duration }.map { SubtitleCue(start: $0.start, end: min($0.end, duration), text: $0.text) }
         }
         guard !cues.isEmpty else { throw SubtitleFileError.empty(url.lastPathComponent) }
         let keepsStyle = styled && format == "ass"
         let out = folder.appendingPathComponent("\(name).\(keepsStyle ? "ass" : "srt")")
-        try (keepsStyle ? text : SubtitleText.srt(cues)).write(to: out, atomically: true, encoding: .utf8)
+        try (keepsStyle ? fit.map { SubtitleText.retimeASS(text, $0.time) } ?? text : SubtitleText.srt(cues)).write(to: out, atomically: true, encoding: .utf8)
         return Prepared(file: out, cueCount: cues.count)
     }
 
-    /// The language a file is written in (ISO 639-2), for names that don't say.
-    static func language(of url: URL) -> String? {
+    /// A placeholder that some releases come with: a few lines that only name a website.
+    static func isOnlyAdverts(_ url: URL) -> Bool {
+        guard SubtitleTrack.textExtensions.contains(url.pathExtension.lowercased()),
+              let data = try? Data(contentsOf: url), let text = try? decode(data) else { return false }
+        let all = cues(in: text, format: format(of: text, fallback: url.pathExtension.lowercased()))
+        return !all.isEmpty && all.count <= 12 && all.filter { SubtitleSync.isAdvert($0.text) }.count * 2 >= all.count
+    }
+
+    /// Subtitles found with the search (or made here) the last time this video was added: the newest
+    /// one in each language.
+    static func earlierDownloads(for source: URL) -> [URL] {
+        let base = source.deletingPathExtension().lastPathComponent
+        let files = ((try? FileManager.default.contentsOfDirectory(at: OpenSubtitlesClient.downloadFolder,
+                                                                   includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix(base + ".") && SubtitleTrack.fileExtensions.contains($0.pathExtension.lowercased()) }
+            .map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast) }
+            .sorted { $0.1 > $1.1 }
+        var languages = Set<String>()
+        return files.map(\.0).filter {
+            languages.insert(language(of: $0, named: SubtitleTrack.fromFile($0, baseName: base).language)).inserted
+        }
+    }
+
+    /// The language of a subtitle file: from its name, unless the text clearly says otherwise. Release
+    /// names mention other languages too, such as the film's own ("Film.2026.GERMAN.WEB.English.srt").
+    static func language(of url: URL, named: String) -> String {
+        guard !SubtitleTrack.imageExtensions.contains(url.pathExtension.lowercased()),
+              let (written, confidence) = detect(url) else { return named }
+        if named == "und" { return confidence > 0.6 ? written : named }
+        // Too alike to overrule a name.
+        let alike: [Set<String>] = [["nor", "nob", "nno", "dan"], ["hrv", "srp", "bos", "slv"], ["ind", "msa"], ["ces", "slk"], ["por", "glg"]]
+        if alike.contains(where: { $0.contains(written) && $0.contains(named) }) { return named }
+        return confidence > 0.95 ? written : named
+    }
+
+    private static func detect(_ url: URL) -> (language: String, confidence: Double)? {
         guard let data = try? Data(contentsOf: url), let text = try? decode(data) else { return nil }
-        let sample = cues(in: text, format: format(of: text, fallback: url.pathExtension.lowercased()))
-            .prefix(200).map(\.text).joined(separator: "\n")
+        // Adverts and credits, often in another language, come first and last.
+        var lines = cues(in: text, format: format(of: text, fallback: url.pathExtension.lowercased()))
+            .filter { !SubtitleSync.isAdvert($0.text) }
+        if lines.count > 40 { lines = Array(lines.dropFirst(5).dropLast(5)) }
+        let sample = lines.prefix(300).map(\.text).joined(separator: "\n")
         guard sample.count > 40 else { return nil }
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(sample)
-        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first, confidence > 0.6 else { return nil }
-        return Languages.alpha3(String(language.rawValue.prefix { $0 != "-" }))
+        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first,
+              let code = Languages.alpha3(String(language.rawValue.prefix { $0 != "-" })) else { return nil }
+        return (code, confidence)
     }
 }
